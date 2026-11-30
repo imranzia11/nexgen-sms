@@ -716,6 +716,26 @@ export default function DashboardPage() {
     }
   };
 
+  // Switching Messaging <-> Dialer happens in place (see ModeSwitch): reset
+  // what belongs to the old mode and load the new mode's files. The per-mode
+  // cache paints them instantly while a fresh fetch runs underneath.
+  const prevModeRef = useRef(workMode);
+  useEffect(() => {
+    if (prevModeRef.current === workMode) return;
+    prevModeRef.current = workMode;
+    setUploads(getInitialDashboardCache(workMode)?.uploads || []);
+    setSelectedUploadId("");
+    setSelectedUpload(null);
+    setSelectedLeads([]);
+    setLeadFilter("all");
+    setLeadSearch("");
+    setShowArchived(false);
+    setEditLeadId("");
+    const uid = auth.currentUser?.uid;
+    if (uid) void loadUploads(uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workMode]);
+
   const loadLeadsForUpload = async (uploadId: string) => {
     try {
       setLoadingSelectedLeads(true);
@@ -2060,7 +2080,7 @@ export default function DashboardPage() {
             </div>
           </aside>
 
-          <section style={contentStyle}>
+          <section key={workMode} style={{ ...contentStyle, animation: "modeFadeIn 0.25s ease" }}>
             <div style={heroCardStyle}>
               <div style={heroOverlayStyle} />
               <div style={heroInnerStyle}>

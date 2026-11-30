@@ -1,19 +1,39 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { auth } from "../lib/firebase";
 import type { WorkMode } from "../lib/mode";
 import { routeForMode, setStoredMode } from "../lib/workMode";
+import { subscribeCall } from "../lib/voiceClient";
 
 // Messaging | Dialer switch for the sidebar.
 export default function ModeSwitch({ current }: { current: WorkMode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const callActive = useRef(false);
+  useEffect(
+    () =>
+      subscribeCall((s) => {
+        callActive.current = s.status === "connecting" || s.status === "ringing" || s.status === "in-call";
+      }),
+    []
+  );
 
   function go(mode: WorkMode) {
     if (mode === current) return;
+    if (callActive.current && !window.confirm("A call is in progress. Switch anyway?")) return;
     const uid = auth.currentUser?.uid;
     if (uid) setStoredMode(uid, mode);
-    router.push(routeForMode(mode));
+
+    // On the workspace page itself, change the address without reloading the
+    // page: the sidebar stays put and only the content swaps, so switching is
+    // instant. From any other page, navigate normally.
+    if (pathname === "/dashboard" || pathname === "/dialer") {
+      window.history.pushState(null, "", routeForMode(mode));
+    } else {
+      router.push(routeForMode(mode));
+    }
   }
 
   const tab = (mode: WorkMode, label: string) => {

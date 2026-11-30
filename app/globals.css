@@ -154,3 +154,14 @@ body {
     opacity: 1;
   }
 }
+/* Content fade when switching between Messaging and Dialer. */
+@keyframes modeFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
