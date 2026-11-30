@@ -113,7 +113,9 @@ export default function ModePage() {
 }
 
 const pageStyle: React.CSSProperties = {
-  minHeight: "100vh",
+  // The app zooms up on large screens (see globals.css); cancel it out so the
+  // page is exactly one screen tall and the content stays centred.
+  minHeight: "calc(100vh / var(--ui-zoom, 1))",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
