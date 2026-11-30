@@ -171,7 +171,7 @@ function LoginPageInner() {
         (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
       const isPhoneScreen = window.matchMedia("(max-width: 820px)").matches;
 
-      router.push(isInstalledApp || isPhoneScreen ? nextPath : "/dashboard");
+      router.push(isInstalledApp || isPhoneScreen ? nextPath : "/mode");
     } catch (err: any) {
       setError(
         err?.code === "auth/user-disabled"

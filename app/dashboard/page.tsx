@@ -9,7 +9,7 @@ import {
   type ChangeEvent,
   type CSSProperties,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
   addDoc,
@@ -36,7 +36,10 @@ import BillingNavCard from "../../components/BillingNavCard";
 import CallButton from "../../components/CallButton";
 import LeadEditModal from "../../components/LeadEditModal";
 import { DialPadButton } from "../../components/DialPad";
-import { markInterested } from "../../lib/callDisposition";import AutoDialer, { type DialProgress } from "../../components/AutoDialer";
+import { markInterested } from "../../lib/callDisposition";
+import { modeOf, type WorkMode } from "../../lib/mode";
+import ModeSwitch from "../../components/ModeSwitch";
+import AutoDialer, { type DialProgress } from "../../components/AutoDialer";
 
 type RowData = Record<string, string>;
 
@@ -97,6 +100,11 @@ type TemplateItem = {
 // quietly runs underneath.
 const DASHBOARD_CACHE_KEY = "sms_dashboard_cache_v1";
 
+// Messaging and Dialer keep separate caches so one never paints the other's files.
+function cacheKeyFor(mode: WorkMode) {
+  return mode === "dialer" ? `${DASHBOARD_CACHE_KEY}_dialer` : DASHBOARD_CACHE_KEY;
+}
+
 type DashboardCache = {
   uid: string;
   uploads: UploadItem[];
@@ -104,10 +112,10 @@ type DashboardCache = {
   ts: number;
 };
 
-function readDashboardCache(): DashboardCache | null {
+function readDashboardCache(mode: WorkMode): DashboardCache | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(DASHBOARD_CACHE_KEY);
+    const raw = window.localStorage.getItem(cacheKeyFor(mode));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (
@@ -126,18 +134,19 @@ function readDashboardCache(): DashboardCache | null {
 
 function updateDashboardCache(
   uid: string,
-  patch: Partial<Pick<DashboardCache, "uploads" | "templates">>
+  patch: Partial<Pick<DashboardCache, "uploads" | "templates">>,
+  mode: WorkMode
 ) {
   if (typeof window === "undefined") return;
   try {
-    const current = readDashboardCache();
+    const current = readDashboardCache(mode);
     const base: DashboardCache =
       current && current.uid === uid
         ? current
         : { uid, uploads: [], templates: [], ts: Date.now() };
 
     const next: DashboardCache = { ...base, ...patch, uid, ts: Date.now() };
-    window.localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(cacheKeyFor(mode), JSON.stringify(next));
   } catch {
     // Private browsing / storage quota can throw here — safe to ignore,
     // the page just falls back to always fetching fresh.
@@ -149,11 +158,11 @@ function updateDashboardCache(
 // safeguard used on /replies) — localStorage is shared by the whole
 // browser, not scoped per account, so an already-logged-in user's
 // synchronously-available auth.currentUser must match before we paint it.
-function getInitialDashboardCache(): DashboardCache | null {
+function getInitialDashboardCache(mode: WorkMode): DashboardCache | null {
   const currentUid = auth.currentUser?.uid;
   if (!currentUid) return null;
 
-  const cached = readDashboardCache();
+  const cached = readDashboardCache(mode);
   if (cached && cached.uid === currentUid) return cached;
 
   return null;
@@ -408,6 +417,9 @@ function getCreatedAtMs(value: any) {
 
 export default function DashboardPage() {
   const router = useRouter();
+  // /dialer renders this same page in Dialer mode; /dashboard is Messaging.
+  const pathname = usePathname();
+  const workMode: WorkMode = pathname?.startsWith("/dialer") ? "dialer" : "sms";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -437,7 +449,7 @@ export default function DashboardPage() {
   } | null>(null);
 
   const [uploads, setUploads] = useState<UploadItem[]>(
-    () => getInitialDashboardCache()?.uploads || []
+    () => getInitialDashboardCache(workMode)?.uploads || []
   );
   const [loadingUploads, setLoadingUploads] = useState(false);
   const [deletingUploadId, setDeletingUploadId] = useState("");
@@ -463,7 +475,7 @@ export default function DashboardPage() {
   const [followUpHours, setFollowUpHours] = useState<number>(4);
 
   const [templates, setTemplates] = useState<TemplateItem[]>(
-    () => getInitialDashboardCache()?.templates || []
+    () => getInitialDashboardCache(workMode)?.templates || []
   );
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -663,6 +675,7 @@ export default function DashboardPage() {
       const snap = await getDocs(q);
 
       const items: UploadItem[] = snap.docs
+        .filter((d) => modeOf(d.data()) === workMode)
         .map((d) => {
           const data = d.data();
           const row: UploadItemWithSort = {
@@ -680,7 +693,7 @@ export default function DashboardPage() {
         .map(({ createdAtMs, ...rest }) => rest);
 
       setUploads(items);
-      updateDashboardCache(currentUid, { uploads: items });
+      updateDashboardCache(currentUid, { uploads: items }, workMode);
 
       if (!selectedUploadId && items.length > 0) {
         setSelectedUploadId(items[0].id);
@@ -792,7 +805,7 @@ export default function DashboardPage() {
         .sort((a, b) => a.slot - b.slot);
 
       setTemplates(items);
-      updateDashboardCache(currentUid, { templates: items });
+      updateDashboardCache(currentUid, { templates: items }, workMode);
     } catch (error) {
       console.error("Failed to load templates", error);
     } finally {
@@ -919,6 +932,7 @@ export default function DashboardPage() {
             totalRows: parsedRows.length,
             validPhoneRows,
             status: "imported",
+            mode: workMode,
             createdAt: serverTimestamp(),
           });
 
@@ -949,6 +963,7 @@ export default function DashboardPage() {
                 ? "Valid US number"
                 : validation.reason,
               sourceFileName: file.name,
+              mode: workMode,
               rowIndex: processed,
               ...extractLeadExtras(row),
               createdAt: serverTimestamp(),
@@ -1793,6 +1808,10 @@ export default function DashboardPage() {
               </div>
 
               <div style={sidebarRepliesWrapStyle}>
+                <ModeSwitch current={workMode} />
+              </div>
+
+              <div style={sidebarRepliesWrapStyle}>
                 <div style={twilioNumberCardStyle}>
                   <div style={twilioNumberTopRowStyle}>
                     <div style={twilioNumberIconStyle}>☎</div>
@@ -1854,6 +1873,7 @@ export default function DashboardPage() {
                 </Link>
               </div>
 
+              {workMode === "sms" ? (
               <div style={sidebarRepliesWrapStyle}>
                 <Link href="/templates" style={sidebarRepliesCardStyle}>
                   <div style={sidebarRepliesIconStyle}>✎</div>
@@ -1865,6 +1885,7 @@ export default function DashboardPage() {
                   </div>
                 </Link>
               </div>
+              ) : null}
 
               <div style={sidebarRepliesWrapStyle}>
                 <button
@@ -1937,8 +1958,12 @@ export default function DashboardPage() {
               <div style={heroOverlayStyle} />
               <div style={heroInnerStyle}>
                 <div>
-                  <div style={heroBadgeStyle}>Premium User Workspace</div>
-                  <h1 style={heroTitleStyle}>Fintech SMS Dashboard</h1>
+                  <div style={heroBadgeStyle}>
+                    {workMode === "dialer" ? "Dialer" : "Messaging"}
+                  </div>
+                  <h1 style={heroTitleStyle}>
+                    {workMode === "dialer" ? "Dialer Workspace" : "Fintech SMS Dashboard"}
+                  </h1>
                   <p style={heroTextStyle}>
                     Upload lead files, review imported recipients, validate US
                     numbers, and launch campaigns from one clean control center.
@@ -2082,7 +2107,13 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div style={mainGridStyle}>
+            <div
+              style={
+                workMode === "dialer"
+                  ? { ...mainGridStyle, gridTemplateColumns: "1fr" }
+                  : mainGridStyle
+              }
+            >
               <div style={leftColumnStyle}>
                 <section style={panelStyle}>
                   <div style={panelHeaderStyle}>
@@ -2484,6 +2515,7 @@ export default function DashboardPage() {
                 </section>
               </div>
 
+              {workMode === "sms" ? (
               <div style={rightColumnStyle}>
                 <section style={panelStyle}>
                   <div style={panelHeaderStyle}>
@@ -2817,6 +2849,7 @@ export default function DashboardPage() {
                   </div>
                 </section>
               </div>
+              ) : null}
             </div>
           </section>
         </div>
