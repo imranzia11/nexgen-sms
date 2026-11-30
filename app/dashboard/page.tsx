@@ -2593,15 +2593,18 @@ export default function DashboardPage() {
                                       title="Edit this lead"
                                       onClick={() => setEditLeadId(lead.id)}
                                       style={{
-                                        border: "none",
-                                        background: "transparent",
+                                        border: "1px solid #cbd5e1",
+                                        background: "#f1f5f9",
                                         cursor: "pointer",
-                                        marginRight: 6,
-                                        fontSize: 14,
-                                        color: "#64748b",
+                                        marginRight: 10,
+                                        padding: "6px 12px",
+                                        borderRadius: 999,
+                                        fontSize: 13,
+                                        fontWeight: 800,
+                                        color: "#0f172a",
                                       }}
                                     >
-                                      ✎
+                                      ✎ Edit
                                     </button>
                                     {lead.name || lead.company || "-"}
                                     {lead.interested ? (
@@ -2615,29 +2618,53 @@ export default function DashboardPage() {
                                   ) : null}
                                 </td>
                                 <td style={tdStyle}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                    <span>{lead.phone}</span>
-                                    {lead.phone2 || lead.phone3 || lead.phone4 ? (
-                                      <span
-                                        title={[lead.phone2, lead.phone3, lead.phone4]
-                                          .filter(Boolean)
-                                          .join(", ")}
-                                        style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}
-                                      >
-                                        +{[lead.phone2, lead.phone3, lead.phone4].filter(Boolean).length} more
-                                      </span>
-                                    ) : null}
+                                  <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                                    <div style={{ display: "grid", gap: 6 }}>
+                                      {[lead.phone, lead.phone2, lead.phone3, lead.phone4].map((num, idx) => {
+                                        if (!num) return null;
+                                        const bad = (lead.badPhones || []).includes(num);
+                                        return (
+                                          <div key={idx} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                            <span
+                                              style={{
+                                                fontSize: 11,
+                                                fontWeight: 800,
+                                                color: "#64748b",
+                                                width: 22,
+                                              }}
+                                            >
+                                              P{idx + 1}
+                                            </span>
+                                            <span
+                                              style={{
+                                                textDecoration: bad ? "line-through" : undefined,
+                                                opacity: bad ? 0.5 : 1,
+                                                minWidth: 118,
+                                              }}
+                                            >
+                                              {num}
+                                            </span>
+                                            {workMode === "dialer" && !bad ? (
+                                              <CallButton
+                                                phone={num}
+                                                size={26}
+                                                name={lead.name}
+                                                company={lead.company}
+                                              />
+                                            ) : null}
+                                            {bad ? (
+                                              <span style={{ fontSize: 11, color: "#c2410c", fontWeight: 700 }}>
+                                                wrong
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
                                     {workMode === "dialer" ? (
-                                      <>
-                                    <CallButton
-                                      phone={lead.phone || ""}
-                                      size={28}
-                                      name={lead.name}
-                                      company={lead.company}
-                                    />
                                     <button
                                       type="button"
-                                      title={lead.interested ? "Marked interested" : "Mark as interested (opens it in Replies)"}
+                                      title={lead.interested ? "Marked interested" : "Mark as interested"}
                                       disabled={lead.interested === true}
                                       onClick={() => {
                                         void markInterested(lead.phone).catch((e) => {
@@ -2649,14 +2676,13 @@ export default function DashboardPage() {
                                         border: "none",
                                         background: "transparent",
                                         cursor: lead.interested ? "default" : "pointer",
-                                        fontSize: 20,
+                                        fontSize: 22,
                                         lineHeight: 1,
                                         color: lead.interested ? "#f59e0b" : "#9ca3af",
                                       }}
                                     >
                                       {lead.interested ? "★" : "☆"}
                                     </button>
-                                      </>
                                     ) : null}
                                   </div>
                                 </td>
