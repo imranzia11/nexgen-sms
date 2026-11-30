@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import AnnouncementModal from "../components/AnnouncementModal";
 import CallBar from "../components/CallBar";
+import DialPad from "../components/DialPad";
 
 export const metadata: Metadata = {
   title: "Nexgen SMS Admin",
@@ -54,6 +55,7 @@ export default function RootLayout({
         {children}
         <AnnouncementModal />
         <CallBar />
+        <DialPad />
       </body>
     </html>
   );

@@ -34,6 +34,8 @@ import TwilioBalanceCard from "../../components/TwilioBalanceCard";
 import CallNumberCard from "../../components/CallNumberCard";
 import BillingNavCard from "../../components/BillingNavCard";
 import CallButton from "../../components/CallButton";
+import LeadEditModal from "../../components/LeadEditModal";
+import { DialPadButton } from "../../components/DialPad";
 import { markInterested } from "../../lib/callDisposition";import AutoDialer, { type DialProgress } from "../../components/AutoDialer";
 
 type RowData = Record<string, string>;
@@ -415,6 +417,7 @@ export default function DashboardPage() {
   const [twilioNumber, setTwilioNumber] = useState("");
 
   const [uploading, setUploading] = useState(false);
+  const [editLeadId, setEditLeadId] = useState("");
   const [leadFilter, setLeadFilter] = useState<"all" | "interested" | "answered" | "bad">("all");
   const [showImportHelp, setShowImportHelp] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{
@@ -2244,6 +2247,7 @@ export default function DashboardPage() {
                             : "Answered"}
                         </button>
                       ))}
+                      <DialPadButton style={secondaryButtonStyle} />
                       <button
                         onClick={() =>
                           selectedUploadId && loadLeadsForUpload(selectedUploadId)
@@ -2303,6 +2307,21 @@ export default function DashboardPage() {
                               >
                                 <td style={tdStyle}>
                                   <div style={{ fontWeight: 700 }}>
+                                    <button
+                                      type="button"
+                                      title="Edit this lead"
+                                      onClick={() => setEditLeadId(lead.id)}
+                                      style={{
+                                        border: "none",
+                                        background: "transparent",
+                                        cursor: "pointer",
+                                        marginRight: 6,
+                                        fontSize: 14,
+                                        color: "#64748b",
+                                      }}
+                                    >
+                                      ✎
+                                    </button>
                                     {lead.name || lead.company || "-"}
                                     {lead.interested ? (
                                       <span style={{ marginLeft: 8, color: "#16a34a", fontSize: 12 }}>
@@ -2409,6 +2428,19 @@ export default function DashboardPage() {
                     </div>
                     </>
                   )}
+
+                  {editLeadId && selectedLeads.find((l) => l.id === editLeadId) ? (
+                    <LeadEditModal
+                      lead={selectedLeads.find((l) => l.id === editLeadId)!}
+                      validatePhone={getUSPhoneValidation}
+                      onClose={() => setEditLeadId("")}
+                      onSaved={(id, patch) =>
+                        setSelectedLeads((prev) =>
+                          prev.map((l) => (l.id === id ? { ...l, ...patch } : l))
+                        )
+                      }
+                    />
+                  ) : null}
 
                   {filteredLeads.length > 0 ? (
                     <div style={leadsPaginationRowStyle}>

@@ -9,6 +9,7 @@ import {
   type CallState,
 } from "../lib/voiceClient";
 import { blockNumber, markBadNumber, markInterested } from "../lib/callDisposition";
+import { openDialPad } from "./DialPad";
 
 // Floating call panel, mounted once in the root layout. Shows while a call is
 // connecting, ringing, live, ended or errored. During the call (and for a short
@@ -148,6 +149,11 @@ export default function CallBar() {
           {live ? (
             <button type="button" onClick={toggleMute} style={muteButtonStyle}>
               {call!.muted ? "Unmute" : "Mute"}
+            </button>
+          ) : null}
+          {live ? (
+            <button type="button" onClick={openDialPad} style={muteButtonStyle}>
+              Keypad
             </button>
           ) : null}
           {call!.status === "error" || call!.status === "ended" ? (

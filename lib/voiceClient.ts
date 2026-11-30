@@ -194,6 +194,13 @@ export function toggleMute() {
   setState({ muted: next });
 }
 
+// Presses a keypad button on the live call (for phone menus: "press 1", etc.).
+export function sendDigit(digit: string) {
+  if (!activeCall || !/^[0-9*#]$/.test(digit)) return false;
+  activeCall.sendDigits(digit);
+  return true;
+}
+
 export function dismissCallError() {
   setState({ ...initialState });
 }
