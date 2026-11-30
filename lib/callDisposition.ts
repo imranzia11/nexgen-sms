@@ -28,6 +28,7 @@ export type DispositionEvent = {
   interested?: boolean;
   blocked?: boolean;
   badNumber?: boolean;
+  voicemail?: boolean;
 };
 
 function announce(detail: DispositionEvent) {
@@ -183,6 +184,18 @@ export async function markBadNumber(rawPhone: string) {
   }
 
   announce({ phone, badNumber: true, interested: false });
+}
+
+// The call went to voicemail / an answering machine. The lead is flagged so
+// it can be listed separately ("Voicemail" filter); nothing else changes.
+export async function markVoicemail(rawPhone: string) {
+  const phone = toE164(rawPhone);
+  const { uid } = await currentProfile();
+  const leadDocs = await leadsForPhone(uid, phone);
+  await Promise.all(
+    leadDocs.map((d) => updateDoc(d.ref, { voicemail: true, voicemailAt: serverTimestamp() }))
+  );
+  announce({ phone, voicemail: true });
 }
 
 export async function blockNumber(rawPhone: string) {

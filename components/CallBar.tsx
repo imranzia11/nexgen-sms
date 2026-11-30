@@ -8,7 +8,7 @@ import {
   dismissCallError,
   type CallState,
 } from "../lib/voiceClient";
-import { blockNumber, markBadNumber, markInterested } from "../lib/callDisposition";
+import { blockNumber, markBadNumber, markInterested, markVoicemail } from "../lib/callDisposition";
 import { openDialPad } from "./DialPad";
 
 // Floating call panel, mounted once in the root layout. Shows while a call is
@@ -22,7 +22,7 @@ function formatTime(total: number) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-type Mark = "interested" | "blocked" | "bad" | "saving" | "error";
+type Mark = "interested" | "blocked" | "bad" | "voicemail" | "saving" | "error";
 
 export default function CallBar() {
   const [call, setCall] = useState<CallState | null>(null);
@@ -47,7 +47,7 @@ export default function CallBar() {
     }
   }, [call, lastTo]);
 
-  async function act(kind: "interested" | "blocked" | "bad", to: string) {
+  async function act(kind: "interested" | "blocked" | "bad" | "voicemail", to: string) {
     if (!to) return;
     if (kind === "blocked" && !window.confirm(`Block ${to}? They won't be called or texted again.`)) {
       return;
@@ -56,6 +56,7 @@ export default function CallBar() {
     try {
       if (kind === "interested") await markInterested(to);
       else if (kind === "bad") await markBadNumber(to);
+      else if (kind === "voicemail") await markVoicemail(to);
       else await blockNumber(to);
       setMarks((m) => ({ ...m, [to]: kind }));
     } catch (e) {
@@ -66,13 +67,15 @@ export default function CallBar() {
 
   function Actions({ to }: { to: string }) {
     const mark = marks[to];
-    if (mark === "interested" || mark === "blocked" || mark === "bad") {
+    if (mark === "interested" || mark === "blocked" || mark === "bad" || mark === "voicemail") {
       return (
         <div style={doneStyle}>
           {mark === "interested"
             ? "Saved to Replies > Call Leads"
             : mark === "bad"
             ? "Marked wrong / disconnected"
+            : mark === "voicemail"
+            ? "Marked voicemail"
             : "Number blocked"}
         </div>
       );
@@ -86,6 +89,14 @@ export default function CallBar() {
           style={interestedButtonStyle}
         >
           ★ Interested
+        </button>
+        <button
+          type="button"
+          disabled={mark === "saving"}
+          onClick={() => act("voicemail", to)}
+          style={voicemailButtonStyle}
+        >
+          Voicemail
         </button>
         <button
           type="button"
@@ -255,6 +266,12 @@ const badButtonStyle: CSSProperties = {
   ...muteButtonStyle,
   border: "1px solid rgba(251,191,36,0.6)",
   background: "rgba(245,158,11,0.2)",
+};
+
+const voicemailButtonStyle: CSSProperties = {
+  ...muteButtonStyle,
+  border: "1px solid rgba(167,139,250,0.7)",
+  background: "rgba(124,58,237,0.25)",
 };
 
 const doneStyle: CSSProperties = {

@@ -56,6 +56,8 @@ type LeadItem = {
   rowIndex?: number;
   dialStatus?: string;
   badNumber?: boolean;
+  voicemail?: boolean;
+  archived?: boolean;
   interested?: boolean;
   company?: string;
   email?: string;
@@ -431,7 +433,9 @@ export default function DashboardPage() {
 
   const [uploading, setUploading] = useState(false);
   const [editLeadId, setEditLeadId] = useState("");
-  const [leadFilter, setLeadFilter] = useState<"all" | "interested" | "answered" | "bad">("all");
+  const [showArchived, setShowArchived] = useState(false);
+  const [updatingSheet, setUpdatingSheet] = useState(false);
+  const [leadFilter, setLeadFilter] = useState<"all" | "interested" | "answered" | "bad" | "voicemail">("all");
   const [showImportHelp, setShowImportHelp] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{
     done: number;
@@ -744,6 +748,8 @@ export default function DashboardPage() {
           rowIndex: typeof data.rowIndex === "number" ? data.rowIndex : undefined,
           dialStatus: data.dialStatus || "",
           badNumber: data.badNumber === true,
+          voicemail: data.voicemail === true,
+          archived: data.archived === true,
           interested: data.interested === true,
           company: data.company || "",
           email: data.email || "",
@@ -1086,6 +1092,48 @@ export default function DashboardPage() {
       showToast(error?.message || "Could not move the file.", "error");
     } finally {
       setMovingUploadId("");
+    }
+  };
+
+  // "Update sheet": hides every lead that has already been dialed (called,
+  // voicemail, wrong number) so the list only holds numbers still to call and
+  // auto-dial carries on from the next one. Leads are hidden, not deleted -
+  // interested customers stay in Dialer Replies, and "Show removed" lists them.
+  const handleUpdateSheet = async () => {
+    const done = selectedLeads.filter(
+      (l) => !l.archived && (l.dialStatus || l.voicemail || l.badNumber)
+    );
+    if (done.length === 0) {
+      showToast("Nothing to remove yet.", "info");
+      return;
+    }
+    const vm = done.filter((l) => l.voicemail).length;
+    const ok = window.confirm(
+      `Update sheet: remove ${done.length} already-dialed lead(s)${
+        vm > 0 ? ` (${vm} voicemail)` : ""
+      } from this list? They are hidden, not deleted, and interested customers stay in Dialer Replies. Dialing continues with the numbers not called yet.`
+    );
+    if (!ok) return;
+
+    try {
+      setUpdatingSheet(true);
+      for (let i = 0; i < done.length; i += 400) {
+        const batch = writeBatch(db);
+        done.slice(i, i + 400).forEach((l) =>
+          batch.update(doc(db, "leads", l.id), {
+            archived: true,
+            archivedAt: serverTimestamp(),
+          })
+        );
+        await batch.commit();
+      }
+      const ids = new Set(done.map((l) => l.id));
+      setSelectedLeads((prev) => prev.map((l) => (ids.has(l.id) ? { ...l, archived: true } : l)));
+      showToast(`${done.length} lead(s) removed from the sheet.`, "success");
+    } catch (error: any) {
+      showToast(error?.message || "Could not update the sheet.", "error");
+    } finally {
+      setUpdatingSheet(false);
     }
   };
 
@@ -1592,14 +1640,21 @@ export default function DashboardPage() {
 
   const filteredLeads = useMemo(() => {
     const term = leadSearch.trim().toLowerCase();
+    // "Update sheet" hides already-dialed leads in the Dialer (never deletes).
+    const pool =
+      workMode === "dialer" && !showArchived
+        ? selectedLeads.filter((l) => !l.archived)
+        : selectedLeads;
     const base =
       leadFilter === "interested"
-        ? selectedLeads.filter((l) => l.interested === true)
+        ? pool.filter((l) => l.interested === true)
         : leadFilter === "answered"
-        ? selectedLeads.filter((l) => l.dialStatus === "answered")
+        ? pool.filter((l) => l.dialStatus === "answered")
         : leadFilter === "bad"
-        ? selectedLeads.filter((l) => l.badNumber === true)
-        : selectedLeads;
+        ? pool.filter((l) => l.badNumber === true)
+        : leadFilter === "voicemail"
+        ? pool.filter((l) => l.voicemail === true)
+        : pool;
     if (!term) return base;
 
     return base.filter((lead) => {
@@ -1614,7 +1669,7 @@ export default function DashboardPage() {
         String(lead.sourceFileName || "").toLowerCase().includes(term)
       );
     });
-  }, [selectedLeads, leadSearch, leadFilter]);
+  }, [selectedLeads, leadSearch, leadFilter, workMode, showArchived]);
 
   // A call panel action (Interested / Block) updates the matching lead here.
   useEffect(() => {
@@ -1624,6 +1679,7 @@ export default function DashboardPage() {
         interested?: boolean;
         blocked?: boolean;
         badNumber?: boolean;
+        voicemail?: boolean;
       };
       if (!d?.phone) return;
       setSelectedLeads((prev) =>
@@ -1633,6 +1689,7 @@ export default function DashboardPage() {
                 ...l,
                 interested: d.interested ?? l.interested,
                 badNumber: d.badNumber ?? l.badNumber,
+                voicemail: d.voicemail ?? l.voicemail,
                 status: d.blocked ? "blocked" : d.badNumber ? "invalid" : l.status,
               }
             : l
@@ -2324,7 +2381,7 @@ export default function DashboardPage() {
                         placeholder="Search leads"
                         style={inlineSearchInputStyle}
                       />
-                      {(workMode === "dialer" ? (["interested", "answered", "bad"] as const) : []).map((f) => (
+                      {(workMode === "dialer" ? (["interested", "answered", "voicemail", "bad"] as const) : []).map((f) => (
                         <button
                           key={f}
                           onClick={() => setLeadFilter((cur) => (cur === f ? "all" : f))}
@@ -2339,9 +2396,21 @@ export default function DashboardPage() {
                             ? "★ Interested"
                             : f === "bad"
                             ? "Wrong / Disconnected"
+                            : f === "voicemail"
+                            ? "Voicemail"
                             : "Answered"}
                         </button>
                       ))}
+                      {workMode === "dialer" && selectedLeads.some((l) => l.archived) ? (
+                        <button
+                          onClick={() => setShowArchived((v) => !v)}
+                          style={secondaryButtonStyle}
+                        >
+                          {showArchived
+                            ? "Hide removed"
+                            : `Show removed (${selectedLeads.filter((l) => l.archived).length})`}
+                        </button>
+                      ) : null}
                       {workMode === "dialer" ? <DialPadButton style={secondaryButtonStyle} /> : null}
                       <button
                         onClick={() =>
@@ -2367,6 +2436,12 @@ export default function DashboardPage() {
                       leads={filteredLeads}
                       onProgress={setDialProgress}
                       resetKey={selectedUploadId}
+                      onUpdateSheet={updatingSheet ? undefined : () => void handleUpdateSheet()}
+                      updatableCount={
+                        selectedLeads.filter(
+                          (l) => !l.archived && (l.dialStatus || l.voicemail || l.badNumber)
+                        ).length
+                      }
                       onSaved={(id, outcome) =>
                         setSelectedLeads((prev) =>
                           prev.map((l) =>
@@ -2490,6 +2565,8 @@ export default function DashboardPage() {
                                     if (dialing) return chip("Dialing now...", "#dcfce7", "#15803d");
                                     if (lead.badNumber)
                                       return chip("Wrong / disconnected", "#ffedd5", "#c2410c");
+                                    if (lead.voicemail)
+                                      return chip("Voicemail", "#ede9fe", "#6d28d9");
                                     if (outcome === "answered")
                                       return chip("Called - answered", "#dcfce7", "#15803d");
                                     if (outcome === "no answer")

@@ -59,6 +59,10 @@ type Props = {
   // Called after an outcome is saved on a lead (or cleared with null) so the
   // parent's copy of the lead stays in sync.
   onSaved?: (id: string, outcome: DialOutcome | null) => void;
+  // "Update sheet": hides every lead that has already been dialed. Shown next
+  // to Start over when there is something to remove.
+  onUpdateSheet?: () => void;
+  updatableCount?: number;
 };
 
 const VALID_OUTCOMES = ["answered", "no answer", "failed", "skipped"];
@@ -73,7 +77,14 @@ function seedOutcomes(leads: DialLead[]) {
   return m;
 }
 
-export default function AutoDialer({ leads, onProgress, resetKey, onSaved }: Props) {
+export default function AutoDialer({
+  leads,
+  onProgress,
+  resetKey,
+  onSaved,
+  onUpdateSheet,
+  updatableCount = 0,
+}: Props) {
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
   const [available, setAvailable] = useState(false);
@@ -505,6 +516,15 @@ export default function AutoDialer({ leads, onProgress, resetKey, onSaved }: Pro
         {!active && counts.length > 0 && (
           <button onClick={restartFromBeginning} style={btn("#475569")}>
             Start over
+          </button>
+        )}
+        {!active && onUpdateSheet && updatableCount > 0 && (
+          <button
+            onClick={onUpdateSheet}
+            style={btn("#7c3aed")}
+            title="Remove dialed numbers and voicemails from this list and continue with the rest"
+          >
+            Update sheet ({updatableCount})
           </button>
         )}
         <span style={{ fontSize: 13, opacity: 0.8 }}>
