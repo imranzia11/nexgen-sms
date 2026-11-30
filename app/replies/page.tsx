@@ -45,6 +45,7 @@ type SmsRow = {
   // Interested customer marked during/after a call, not yet texted. Shown
   // only in the "Call Leads" tab; the first text clears it (send-reply API).
   callLead?: boolean;
+  mode?: string;
   // True only for numbers someone on the team deliberately blocked via the
   // Block button - NOT for customers who texted STOP. Those stay fully
   // hidden from this list, same as always. A manually-blocked conversation
@@ -626,6 +627,7 @@ function makeRow(id: string, data: Record<string, any>): SmsRow {
     lastDirection,
     pinned: data.pinned === true,
     callLead: data.callLead === true,
+    mode: data.mode === "dialer" ? "dialer" : "sms",
     lastOutboundStatus: String(data.lastOutboundStatus || "")
       .trim()
       .toLowerCase(),
@@ -1958,17 +1960,22 @@ export default function RepliesPage() {
     }
 
     if (filterMode === "pinned") {
-      return searchedItems.filter((item) => item.pinned);
+      return searchedItems.filter(
+        (item) => item.pinned && item.mode !== "dialer" && !item.callLead
+      );
     }
+
+    // Conversations that belong to the Dialer (call leads and the chats that
+    // grew out of them) live on /dialer/replies, never in Messaging.
+    const messagingOnly = searchedItems.filter(
+      (item) => item.mode !== "dialer" && !item.callLead
+    );
 
     if (filterMode === "call_leads") {
-      return searchedItems
-        .filter((item) => item.callLead === true)
-        .sort((a, b) => b.sortSeconds - a.sortSeconds);
+      return [] as typeof searchedItems;
     }
 
-    // Call leads that haven't been texted yet only live in their own tab.
-    const nonPinned = searchedItems.filter((item) => !item.pinned && !item.callLead);
+    const nonPinned = messagingOnly.filter((item) => !item.pinned);
 
     // A pinned conversation only ever shows under "Pinned Messages", never
     // duplicated here too - but it still counts toward the Customer
@@ -2286,16 +2293,6 @@ export default function RepliesPage() {
                   }}
                 >
                   ⏱ Follow-Ups
-                </button>
-
-                <button
-                  onClick={() => setFilterMode("call_leads")}
-                  style={{
-                    ...filterTabStyle,
-                    ...(filterMode === "call_leads" ? activeFilterTabStyle : {}),
-                  }}
-                >
-                  ★ Call Leads
                 </button>
 
               </div>

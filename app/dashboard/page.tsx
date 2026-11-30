@@ -1903,7 +1903,7 @@ export default function DashboardPage() {
 
               <div style={sidebarRepliesWrapStyle}>
                 <Link
-                  href="/replies"
+                  href={workMode === "dialer" ? "/dialer/replies" : "/replies"}
                   style={{
                     ...sidebarRepliesCardStyle,
                     animation: "repliesShine 3s ease-in-out infinite",
@@ -1915,7 +1915,7 @@ export default function DashboardPage() {
                   <div>
                     <div style={sidebarRepliesTitleStyle}>Replies</div>
                     <div style={sidebarRepliesTextStyle}>
-                      Open incoming messages
+                      {workMode === "dialer" ? "Call leads & customer texts" : "Open incoming messages"}
                     </div>
                   </div>
                 </Link>

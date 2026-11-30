@@ -32,6 +32,13 @@ import { formatFirestoreDateNY } from "../../../lib/date";
 import { logDeletion } from "../../../lib/deletionLog";
 import { describeTwilioError } from "../../../lib/twilioErrorCodes";
 import CallButton from "../../../components/CallButton";
+import { getStoredMode } from "../../../lib/workMode";
+
+// Where "Back to Replies" goes: Dialer users return to Dialer Replies.
+function repliesHomeHref(uid?: string) {
+  const id = uid || auth.currentUser?.uid;
+  return id && getStoredMode(id) === "dialer" ? "/dialer/replies" : "/replies";
+}
 
 type MediaMetaItem = {
   url: string;
@@ -246,6 +253,14 @@ export default function ReplyThreadPage({
 }: {
   params: Promise<{ phone: string }>;
 }) {
+  const [repliesHref, setRepliesHref] = useState("/replies");
+  useEffect(
+    () =>
+      onAuthStateChanged(auth, (u) => {
+        if (u) setRepliesHref(repliesHomeHref(u.uid));
+      }),
+    []
+  );
   const router = useRouter();
   const resolved = use(params);
   const routePhone = decodeURIComponent(resolved.phone || "").trim();
@@ -792,7 +807,7 @@ export default function ReplyThreadPage({
         name: conversationMeta.name,
         source: "thread_page",
       });
-      router.push("/replies");
+      router.push(repliesHomeHref());
     } catch (error: any) {
       console.error("Failed to delete conversation", error);
       setStatus(error?.message || "Failed to delete conversation.");
@@ -1162,7 +1177,7 @@ export default function ReplyThreadPage({
         }}
       >
         <div style={imgTopBarStyle}>
-          <Link href="/replies" style={imgBackButtonStyle} aria-label="Back to Replies">
+          <Link href={repliesHref} style={imgBackButtonStyle} aria-label="Back to Replies">
             ‹
           </Link>
 
@@ -1524,7 +1539,7 @@ export default function ReplyThreadPage({
                 </div>
 
                 <Link
-                  href="/replies"
+                  href={repliesHref}
                   style={{
                     ...backButtonStyle,
                     ...(isMobile ? { textAlign: "center" as const } : null),
