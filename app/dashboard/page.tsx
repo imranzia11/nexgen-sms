@@ -1077,6 +1077,32 @@ export default function DashboardPage() {
         }
     };
 
+    if (/\.pdf$/i.test(file.name)) {
+      // Text-based PDF: rows are rebuilt from the text positions.
+      try {
+        const { readPdfRows } = await import("../../lib/pdfRows");
+        const parsed = await readPdfRows(file);
+        if (parsed.rows.length === 0) {
+          throw new Error("No rows with phone numbers were found in this PDF.");
+        }
+        if (
+          !window.confirm(
+            `Found ${parsed.rows.length} rows in ${parsed.pages} page(s) of ${file.name}. Import them?`
+          )
+        ) {
+          setUploading(false);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+          return;
+        }
+        await processParsed({ data: parsed.rows, meta: { fields: parsed.headers } });
+      } catch (error: any) {
+        showToast(`PDF read failed: ${error?.message || "unsupported file"}`, "error");
+        setUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+      return;
+    }
+
     if (/\.xlsx$/i.test(file.name)) {
       // Excel workbook: first sheet, first row = headers.
       try {
@@ -2283,7 +2309,7 @@ export default function DashboardPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv,.xlsx"
+                accept=".csv,text/csv,.xlsx,.pdf,application/pdf"
                 onChange={handleCsvUpload}
                 style={{ display: "none" }}
               />
