@@ -198,6 +198,45 @@ export async function markVoicemail(rawPhone: string) {
   announce({ phone, voicemail: true });
 }
 
+// Opens a number for texting from the Dialer's follow-up list. If ANY
+// conversation already exists for it (Messaging or Dialer) it is left exactly
+// as it is; otherwise a Dialer conversation is created, so the first text
+// belongs to the Dialer. Returns the number in the form the thread page uses.
+export async function openForTexting(rawPhone: string, name = ""): Promise<string> {
+  const phone = toE164(rawPhone);
+  const { uid, data } = await currentProfile();
+  const existing = await findConversation(uid, phone);
+  if (!existing) {
+    const number = toE164(String(data.twilioNumber || data.assignedTwilioNumber || ""));
+    await setDoc(doc(db, "conversations", `${uid}_${phoneDocId(phone)}`), {
+      ownerUid: uid,
+      ownerEmail: String(data.email || ""),
+      ownerName: String(data.name || ""),
+      ownerRole: String(data.role || "user"),
+      phone,
+      phoneReversed: reversePhone(phone),
+      name,
+      twilioNumber: number,
+      assignedTwilioNumber: number,
+      lastMessage: "Call lead - no text sent yet",
+      lastDirection: "outbound",
+      lastMessageAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      status: "call_lead",
+      hasReply: false,
+      unreadCount: 0,
+      replyCount: 0,
+      outboundCount: 0,
+      messageCount: 0,
+      blocked: false,
+      callLead: true,
+      mode: "dialer",
+    });
+  }
+  return phone;
+}
+
 export async function blockNumber(rawPhone: string) {
   const phone = toE164(rawPhone);
   const { uid, data } = await currentProfile();

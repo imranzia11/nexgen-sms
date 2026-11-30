@@ -1970,9 +1970,11 @@ export default function DashboardPage() {
                   <RepliesNavBadge />
                   <div style={sidebarRepliesIconStyle}>↩</div>
                   <div>
-                    <div style={sidebarRepliesTitleStyle}>Replies</div>
+                    <div style={sidebarRepliesTitleStyle}>
+                      {workMode === "dialer" ? "Call Leads / Follow-Up" : "Replies"}
+                    </div>
                     <div style={sidebarRepliesTextStyle}>
-                      {workMode === "dialer" ? "Call leads & customer texts" : "Open incoming messages"}
+                      {workMode === "dialer" ? "Interested, called & voicemail leads" : "Open incoming messages"}
                     </div>
                   </div>
                 </Link>
