@@ -95,6 +95,7 @@ export async function markInterested(rawPhone: string) {
       status: "verified",
       validationNote: "Added from a call",
       sourceFileName: "Calls",
+      mode: "dialer",
       interested: true,
       interestedAt: serverTimestamp(),
       contacted: false,
@@ -133,6 +134,7 @@ export async function markInterested(rawPhone: string) {
       messageCount: 0,
       blocked: false,
       callLead: true,
+      mode: "dialer",
     });
   }
 
@@ -172,6 +174,7 @@ export async function markBadNumber(rawPhone: string) {
       status: "invalid",
       validationNote: note,
       sourceFileName: "Calls",
+      mode: "dialer",
       badNumber: true,
       badNumberAt: serverTimestamp(),
       interested: false,

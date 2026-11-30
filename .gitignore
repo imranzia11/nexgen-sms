@@ -44,3 +44,4 @@ next-env.d.ts
 .next
 node_modules
 .fuse_hidden*
+tools/backups/
