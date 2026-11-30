@@ -16,6 +16,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  updateDoc,
   getDoc,
   getDocs,
   query,
@@ -1043,6 +1044,51 @@ export default function DashboardPage() {
     });
   };
 
+  // Moves a file (and its leads) between Messaging and Dialer. Messages and
+  // conversations are not touched.
+  const [movingUploadId, setMovingUploadId] = useState("");
+  const handleMoveUpload = async (uploadId: string) => {
+    const target: WorkMode = workMode === "sms" ? "dialer" : "sms";
+    const label = target === "dialer" ? "Dialer" : "Messaging";
+    const ok = window.confirm(
+      `Move this file and its leads to ${label}? It will leave this screen and appear under ${label}. Messages and replies are not changed.`
+    );
+    if (!ok) return;
+
+    try {
+      setMovingUploadId(uploadId);
+      const uid = auth.currentUser?.uid;
+      if (!uid) throw new Error("You are not signed in.");
+
+      await updateDoc(doc(db, "uploads", uploadId), { mode: target });
+
+      const leadsSnap = await getDocs(
+        query(
+          collection(db, "leads"),
+          where("ownerUid", "==", uid),
+          where("uploadId", "==", uploadId)
+        )
+      );
+      for (let i = 0; i < leadsSnap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        leadsSnap.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, { mode: target }));
+        await batch.commit();
+      }
+
+      if (selectedUploadId === uploadId) {
+        setSelectedUploadId("");
+        setSelectedUpload(null);
+        setSelectedLeads([]);
+      }
+      await loadUploads(uid);
+      showToast(`File moved to ${label}.`, "success");
+    } catch (error: any) {
+      showToast(error?.message || "Could not move the file.", "error");
+    } finally {
+      setMovingUploadId("");
+    }
+  };
+
   const handleDeleteUpload = async (uploadId: string) => {
     const ok = window.confirm(
       "Delete this file record only? Leads under it will remain unless deleted separately."
@@ -1843,9 +1889,11 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div style={sidebarRepliesWrapStyle}>
-                <CallNumberCard />
-              </div>
+              {workMode === "dialer" ? (
+                <div style={sidebarRepliesWrapStyle}>
+                  <CallNumberCard />
+                </div>
+              ) : null}
 
               <div style={sidebarRepliesWrapStyle}>
                 <TwilioBalanceCard />
@@ -2120,8 +2168,9 @@ export default function DashboardPage() {
                     <div>
                       <h2 style={panelTitleStyle}>Imported Files</h2>
                       <p style={panelDescStyle}>
-                        Pick one imported file to load all leads into the SMS
-                        portal.
+                        {workMode === "dialer"
+                          ? "Pick one imported file to load its leads into the dialer."
+                          : "Pick one imported file to load all leads into the SMS portal."}
                       </p>
                     </div>
 
@@ -2224,6 +2273,21 @@ export default function DashboardPage() {
                               </button>
 
                               <button
+                                onClick={() => handleMoveUpload(upload.id)}
+                                disabled={movingUploadId === upload.id}
+                                style={{
+                                  ...secondaryButtonStyle,
+                                  opacity: movingUploadId === upload.id ? 0.65 : 1,
+                                }}
+                              >
+                                {movingUploadId === upload.id
+                                  ? "Moving..."
+                                  : workMode === "sms"
+                                  ? "Move to Dialer"
+                                  : "Move to Messaging"}
+                              </button>
+
+                              <button
                                 onClick={() => handleDeleteUpload(upload.id)}
                                 disabled={deletingUploadId === upload.id}
                                 style={{
@@ -2260,7 +2324,7 @@ export default function DashboardPage() {
                         placeholder="Search leads"
                         style={inlineSearchInputStyle}
                       />
-                      {(["interested", "answered", "bad"] as const).map((f) => (
+                      {(workMode === "dialer" ? (["interested", "answered", "bad"] as const) : []).map((f) => (
                         <button
                           key={f}
                           onClick={() => setLeadFilter((cur) => (cur === f ? "all" : f))}
@@ -2278,7 +2342,7 @@ export default function DashboardPage() {
                             : "Answered"}
                         </button>
                       ))}
-                      <DialPadButton style={secondaryButtonStyle} />
+                      {workMode === "dialer" ? <DialPadButton style={secondaryButtonStyle} /> : null}
                       <button
                         onClick={() =>
                           selectedUploadId && loadLeadsForUpload(selectedUploadId)
@@ -2298,6 +2362,7 @@ export default function DashboardPage() {
                     <EmptyState text="No leads found in selected file." />
                   ) : (
                     <>
+                    {workMode === "dialer" ? (
                     <AutoDialer
                       leads={filteredLeads}
                       onProgress={setDialProgress}
@@ -2310,13 +2375,14 @@ export default function DashboardPage() {
                         )
                       }
                     />
+                    ) : null}
                     <div style={tableWrapStyle}>
                       <table style={tableStyle}>
                         <thead>
                           <tr>
                             <th style={thStyle}>Name / Company</th>
                             <th style={thStyle}>Phone</th>
-                            <th style={thStyle}>Call Status</th>
+                            {workMode === "dialer" ? <th style={thStyle}>Call Status</th> : null}
                             <th style={thStyle}>Email</th>
                             <th style={thStyle}>Location</th>
                             <th style={thStyle}>Revenue</th>
@@ -2367,6 +2433,8 @@ export default function DashboardPage() {
                                 <td style={tdStyle}>
                                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                                     <span>{lead.phone}</span>
+                                    {workMode === "dialer" ? (
+                                      <>
                                     <CallButton phone={lead.phone || ""} size={28} />
                                     <button
                                       type="button"
@@ -2389,8 +2457,11 @@ export default function DashboardPage() {
                                     >
                                       {lead.interested ? "★" : "☆"}
                                     </button>
+                                      </>
+                                    ) : null}
                                   </div>
                                 </td>
+                                {workMode === "dialer" ? (
                                 <td style={tdStyle}>
                                   {(() => {
                                     const dialing = dialProgress.currentId === lead.id;
@@ -2425,6 +2496,7 @@ export default function DashboardPage() {
                                     return chip("Not dialed yet", "#f1f5f9", "#64748b");
                                   })()}
                                 </td>
+                                ) : null}
                                 <td style={tdStyle}>{lead.email || "-"}</td>
                                 <td style={tdStyle}>
                                   {[lead.city, [lead.state, lead.zip].filter(Boolean).join(" ")]

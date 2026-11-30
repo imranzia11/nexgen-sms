@@ -103,6 +103,7 @@ export default function DialPad() {
           padding: 20,
           boxShadow: "0 30px 80px rgba(0,0,0,0.35)",
           display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr)",
           gap: 14,
         }}
       >
@@ -129,10 +130,12 @@ export default function DialPad() {
               onChange={(e) => setNumber(e.target.value.replace(/[^0-9+*#()\- ]/g, ""))}
               onKeyDown={(e) => e.key === "Enter" && dial()}
               placeholder="Enter number"
+              size={1}
               inputMode="tel"
               style={{
                 flex: 1,
                 minWidth: 0,
+                width: "100%",
                 border: "2px solid #e2e8f0",
                 borderRadius: 14,
                 padding: "12px 14px",
@@ -152,7 +155,7 @@ export default function DialPad() {
           </div>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
           {KEYS.map((k) => (
             <button
               key={k.d}
