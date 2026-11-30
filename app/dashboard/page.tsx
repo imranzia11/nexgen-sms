@@ -53,6 +53,7 @@ type LeadItem = {
   phone3?: string;
   phone4?: string;
   badPhones?: string[];
+  interestedPhone?: string;
   rawPhone?: string;
   status?: string;
   validationNote?: string;
@@ -810,6 +811,7 @@ export default function DashboardPage() {
           phone3: data.phone3 || "",
           phone4: data.phone4 || "",
           badPhones: Array.isArray(data.badPhones) ? data.badPhones.map(String) : [],
+          interestedPhone: data.interestedPhone ? String(data.interestedPhone) : "",
           voicemail: data.voicemail === true,
           archived: data.archived === true,
           interested: data.interested === true,
@@ -1788,6 +1790,7 @@ export default function DashboardPage() {
           return {
             ...l,
             interested: d.interested ?? l.interested,
+            interestedPhone: d.interested ? d.phone : l.interestedPhone,
             badNumber: d.badNumber ?? l.badNumber,
             voicemail: d.voicemail ?? l.voicemail,
             badPhones: d.badPhone
@@ -2652,6 +2655,34 @@ export default function DashboardPage() {
                                                 company={lead.company}
                                               />
                                             ) : null}
+                                            {workMode === "dialer" && !bad ? (() => {
+                                              const isFav =
+                                                lead.interested === true &&
+                                                (lead.interestedPhone ? lead.interestedPhone === num : idx === 0);
+                                              return (
+                                                <button
+                                                  type="button"
+                                                  title={isFav ? "Interested lead" : "Mark this number as an interested lead"}
+                                                  disabled={isFav}
+                                                  onClick={() => {
+                                                    void markInterested(num).catch((e) => {
+                                                      console.error("markInterested failed", e);
+                                                      showToast("Could not mark as interested.", "error");
+                                                    });
+                                                  }}
+                                                  style={{
+                                                    border: "none",
+                                                    background: "transparent",
+                                                    cursor: isFav ? "default" : "pointer",
+                                                    fontSize: 22,
+                                                    lineHeight: 1,
+                                                    color: isFav ? "#f59e0b" : "#9ca3af",
+                                                  }}
+                                                >
+                                                  {isFav ? "★" : "☆"}
+                                                </button>
+                                              );
+                                            })() : null}
                                             {bad ? (
                                               <span style={{ fontSize: 11, color: "#c2410c", fontWeight: 700 }}>
                                                 wrong
@@ -2661,29 +2692,6 @@ export default function DashboardPage() {
                                         );
                                       })}
                                     </div>
-                                    {workMode === "dialer" ? (
-                                    <button
-                                      type="button"
-                                      title={lead.interested ? "Marked interested" : "Mark as interested"}
-                                      disabled={lead.interested === true}
-                                      onClick={() => {
-                                        void markInterested(lead.phone).catch((e) => {
-                                          console.error("markInterested failed", e);
-                                          showToast("Could not mark as interested.", "error");
-                                        });
-                                      }}
-                                      style={{
-                                        border: "none",
-                                        background: "transparent",
-                                        cursor: lead.interested ? "default" : "pointer",
-                                        fontSize: 22,
-                                        lineHeight: 1,
-                                        color: lead.interested ? "#f59e0b" : "#9ca3af",
-                                      }}
-                                    >
-                                      {lead.interested ? "★" : "☆"}
-                                    </button>
-                                    ) : null}
                                   </div>
                                 </td>
                                 {workMode === "dialer" ? (

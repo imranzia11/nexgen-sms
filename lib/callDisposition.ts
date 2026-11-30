@@ -87,6 +87,7 @@ export async function markInterested(rawPhone: string) {
       leadDocs.map((d) =>
         updateDoc(d.ref, {
           interested: true,
+          interestedPhone: phone,
           interestedAt: serverTimestamp(),
           contacted: false,
         })
