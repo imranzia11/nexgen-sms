@@ -49,6 +49,10 @@ type LeadItem = {
   uploadId?: string;
   name?: string;
   phone: string;
+  phone2?: string;
+  phone3?: string;
+  phone4?: string;
+  badPhones?: string[];
   rawPhone?: string;
   status?: string;
   validationNote?: string;
@@ -266,6 +270,34 @@ function guessPhoneColumn(headers: string[]) {
   }
 
   return headers[0] || "";
+}
+
+// Files can carry several numbers per row ("Phone 1" ... "Phone 4"). Returns
+// those columns in order (the guessed primary phone column is always first).
+function findPhoneColumns(headers: string[], primary: string) {
+  const numbered = headers
+    .map((h) => ({
+      h,
+      m: h
+        .trim()
+        .toLowerCase()
+        .match(/^(phone|mobile|cell|telephone|tel)[\s_#-]*(?:number|no\.?)?[\s_#-]*(\d+)$/),
+    }))
+    .filter((x) => x.m)
+    .sort((a, b) => Number(a.m![2]) - Number(b.m![2]))
+    .map((x) => x.h);
+  const cols = numbered.length > 0 ? numbered : [primary];
+  return cols.includes(primary) ? cols : [primary, ...cols];
+}
+
+// Every valid, distinct US number in the row's phone columns, in order.
+function collectValidPhones(row: RowData, cols: string[]) {
+  const out: string[] = [];
+  for (const c of cols) {
+    const v = getUSPhoneValidation(String(row[c] || ""));
+    if (v.valid && !out.includes(v.normalized)) out.push(v.normalized);
+  }
+  return out;
 }
 
 function guessNameFromRow(row: RowData) {
@@ -768,6 +800,10 @@ export default function DashboardPage() {
           rowIndex: typeof data.rowIndex === "number" ? data.rowIndex : undefined,
           dialStatus: data.dialStatus || "",
           badNumber: data.badNumber === true,
+          phone2: data.phone2 || "",
+          phone3: data.phone3 || "",
+          phone4: data.phone4 || "",
+          badPhones: Array.isArray(data.badPhones) ? data.badPhones.map(String) : [],
           voicemail: data.voicemail === true,
           archived: data.archived === true,
           interested: data.interested === true,
@@ -945,10 +981,10 @@ export default function DashboardPage() {
           }
 
           const phoneColumn = guessPhoneColumn(detectedHeaders);
-          const validPhoneRows = parsedRows.filter((row) => {
-            const validation = getUSPhoneValidation(row[phoneColumn] || "");
-            return validation.valid;
-          }).length;
+          const phoneCols = findPhoneColumns(detectedHeaders, phoneColumn);
+          const validPhoneRows = parsedRows.filter(
+            (row) => collectValidPhones(row, phoneCols).length > 0
+          ).length;
 
           const uploadRef = await addDoc(collection(db, "uploads"), {
             fileName: file.name,
@@ -976,6 +1012,10 @@ export default function DashboardPage() {
           for (const row of parsedRows) {
             const rawPhone = String(row[phoneColumn] || "");
             const validation = getUSPhoneValidation(rawPhone);
+            // Phone 1..4: the first valid number is the lead's phone, the rest
+            // are kept as phone2..phone4 for the dialer to try in order.
+            const valids = collectValidPhones(row, phoneCols);
+            const primaryPhone = valids[0] || "";
             const detectedName = String(guessNameFromRow(row) || "").trim();
 
             batch.set(doc(collection(db, "leads")), {
@@ -983,11 +1023,16 @@ export default function DashboardPage() {
               uploadedBy: user.uid,
               ownerUid: user.uid,
               name: detectedName,
-              phone: validation.valid ? validation.normalized : rawPhone,
+              phone: primaryPhone || rawPhone,
               rawPhone,
-              status: validation.valid ? "verified" : "unverified",
-              validationNote: validation.valid
-                ? "Valid US number"
+              ...(valids[1] ? { phone2: valids[1] } : {}),
+              ...(valids[2] ? { phone3: valids[2] } : {}),
+              ...(valids[3] ? { phone4: valids[3] } : {}),
+              status: primaryPhone ? "verified" : "unverified",
+              validationNote: primaryPhone
+                ? validation.valid && validation.normalized === primaryPhone
+                  ? "Valid US number"
+                  : "Valid US number (from another phone column)"
                 : validation.reason,
               sourceFileName: file.name,
               mode: workMode,
@@ -996,7 +1041,7 @@ export default function DashboardPage() {
               createdAt: serverTimestamp(),
             });
 
-            if (validation.valid) {
+            if (primaryPhone) {
               imported += 1;
             }
 
@@ -1699,21 +1744,31 @@ export default function DashboardPage() {
         interested?: boolean;
         blocked?: boolean;
         badNumber?: boolean;
+        badPhone?: string;
         voicemail?: boolean;
       };
       if (!d?.phone) return;
       setSelectedLeads((prev) =>
-        prev.map((l) =>
-          l.phone === d.phone
-            ? {
-                ...l,
-                interested: d.interested ?? l.interested,
-                badNumber: d.badNumber ?? l.badNumber,
-                voicemail: d.voicemail ?? l.voicemail,
-                status: d.blocked ? "blocked" : d.badNumber ? "invalid" : l.status,
-              }
-            : l
-        )
+        prev.map((l) => {
+          // The call may have been to any of the lead's numbers.
+          const matchAny = [l.phone, l.phone2, l.phone3, l.phone4].includes(d.phone);
+          if (!matchAny) return l;
+          return {
+            ...l,
+            interested: d.interested ?? l.interested,
+            badNumber: d.badNumber ?? l.badNumber,
+            voicemail: d.voicemail ?? l.voicemail,
+            badPhones: d.badPhone
+              ? Array.from(new Set([...(l.badPhones || []), d.badPhone]))
+              : l.badPhones,
+            status:
+              d.blocked && l.phone === d.phone
+                ? "blocked"
+                : d.badNumber
+                ? "invalid"
+                : l.status,
+          };
+        })
       );
     };
     window.addEventListener("lead-disposition", handler);
@@ -2530,6 +2585,16 @@ export default function DashboardPage() {
                                 <td style={tdStyle}>
                                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                                     <span>{lead.phone}</span>
+                                    {lead.phone2 || lead.phone3 || lead.phone4 ? (
+                                      <span
+                                        title={[lead.phone2, lead.phone3, lead.phone4]
+                                          .filter(Boolean)
+                                          .join(", ")}
+                                        style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}
+                                      >
+                                        +{[lead.phone2, lead.phone3, lead.phone4].filter(Boolean).length} more
+                                      </span>
+                                    ) : null}
                                     {workMode === "dialer" ? (
                                       <>
                                     <CallButton

@@ -14,6 +14,9 @@ export type EditableLead = {
   name?: string;
   company?: string;
   phone: string;
+  phone2?: string;
+  phone3?: string;
+  phone4?: string;
   email?: string;
   city?: string;
   state?: string;
@@ -39,6 +42,9 @@ export default function LeadEditModal({
     name: lead.name || "",
     company: lead.company || "",
     phone: lead.phone || "",
+    phone2: lead.phone2 || "",
+    phone3: lead.phone3 || "",
+    phone4: lead.phone4 || "",
     email: lead.email || "",
     city: lead.city || "",
     state: lead.state || "",
@@ -68,6 +74,21 @@ export default function LeadEditModal({
       };
       const firestorePatch: Record<string, unknown> = { ...patch };
       const localPatch: Record<string, unknown> = { ...patch };
+
+      // Extra numbers the dialer tries after the main one.
+      for (const k of ["phone2", "phone3", "phone4"] as const) {
+        const raw = f[k].trim();
+        if (raw === (lead[k] || "").trim()) continue;
+        if (!raw) {
+          firestorePatch[k] = deleteField();
+          localPatch[k] = "";
+        } else {
+          const v = validatePhone(raw);
+          const value = v.valid ? v.normalized : raw;
+          firestorePatch[k] = value;
+          localPatch[k] = value;
+        }
+      }
 
       const phoneChanged = f.phone.trim() !== (lead.phone || "").trim();
       if (phoneChanged) {
@@ -147,6 +168,9 @@ export default function LeadEditModal({
           {field("Name", "name")}
           {field("Company", "company")}
           {field("Phone", "phone", true)}
+          {field("Phone 2", "phone2")}
+          {field("Phone 3", "phone3")}
+          {field("Phone 4", "phone4", true)}
           {field("Email", "email", true)}
           {field("City", "city")}
           {field("State", "state")}

@@ -2,6 +2,7 @@
 
 import {
   addDoc,
+  arrayUnion,
   collection,
   doc,
   getDoc,
@@ -28,6 +29,8 @@ export type DispositionEvent = {
   interested?: boolean;
   blocked?: boolean;
   badNumber?: boolean;
+  // One number of a multi-number lead is bad; the lead itself is still callable.
+  badPhone?: string;
   voicemail?: boolean;
 };
 
@@ -59,11 +62,16 @@ async function findConversation(uid: string, phone: string) {
   return snap.docs[0] || null;
 }
 
+// Leads whose main number or any of its extra numbers (phone2-phone4) is this
+// one. Equality-only queries, so no composite index is needed.
 async function leadsForPhone(uid: string, phone: string) {
-  const snap = await getDocs(
-    query(collection(db, "leads"), where("ownerUid", "==", uid), where("phone", "==", phone))
-  );
-  return snap.docs;
+  for (const field of ["phone", "phone2", "phone3", "phone4"]) {
+    const snap = await getDocs(
+      query(collection(db, "leads"), where("ownerUid", "==", uid), where(field, "==", phone))
+    );
+    if (snap.docs.length > 0) return snap.docs;
+  }
+  return [];
 }
 
 export async function markInterested(rawPhone: string) {
@@ -153,17 +161,36 @@ export async function markBadNumber(rawPhone: string) {
 
   const leadDocs = await leadsForPhone(uid, phone);
   if (leadDocs.length > 0) {
+    // A lead with other numbers left only loses this one number; it is marked
+    // bad as a whole only when none of its numbers are usable any more.
+    let wholeLeadBad = false;
     await Promise.all(
-      leadDocs.map((d) =>
-        updateDoc(d.ref, {
+      leadDocs.map((d) => {
+        const nums = [d.get("phone"), d.get("phone2"), d.get("phone3"), d.get("phone4")]
+          .map((x) => toE164(String(x || "")))
+          .filter((n) => /^\+\d{8,15}$/.test(n));
+        const bad = new Set<string>([...((d.get("badPhones") as string[]) || []).map(String), phone]);
+        const remaining = nums.filter((n) => !bad.has(n));
+        if (remaining.length > 0) {
+          return updateDoc(d.ref, { badPhones: arrayUnion(phone) });
+        }
+        wholeLeadBad = true;
+        return updateDoc(d.ref, {
+          badPhones: arrayUnion(phone),
           badNumber: true,
           badNumberAt: serverTimestamp(),
           interested: false,
           status: "invalid",
           validationNote: note,
-        })
-      )
+        });
+      })
     );
+    announce(
+      wholeLeadBad
+        ? { phone, badNumber: true, interested: false, badPhone: phone }
+        : { phone, badPhone: phone }
+    );
+    return;
   } else {
     await addDoc(collection(db, "leads"), {
       uploadId: "",

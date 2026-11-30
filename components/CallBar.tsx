@@ -49,6 +49,8 @@ export default function CallBar() {
 
   async function act(kind: "interested" | "blocked" | "bad" | "voicemail", to: string) {
     if (!to) return;
+    // Tells the auto-dialer right away so it can try the lead's next number.
+    if (kind === "bad") window.dispatchEvent(new CustomEvent("dialer-wrong-number", { detail: { phone: to } }));
     if (kind === "blocked" && !window.confirm(`Block ${to}? They won't be called or texted again.`)) {
       return;
     }

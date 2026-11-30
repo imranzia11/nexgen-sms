@@ -29,9 +29,17 @@ export type DialLead = {
   name?: string;
   company?: string;
   phone: string;
+  // Extra numbers for the same lead (Phone 2-4 columns). They are tried in
+  // order when the earlier ones are not answered.
+  phone2?: string;
+  phone3?: string;
+  phone4?: string;
+  badPhones?: string[];
   status?: string;
   dialStatus?: string;
 };
+// A lead plus the numbers that will actually be dialed for it, in order.
+type QItem = DialLead & { nums: string[] };
 export type DialOutcome = "answered" | "no answer" | "failed" | "skipped";
 export type DialProgress = {
   currentId: string;
@@ -97,7 +105,16 @@ export default function AutoDialer({
   const [note, setNote] = useState("");
   const [screening, setScreening] = useState(false);
 
-  const queueRef = useRef<DialLead[]>([]);
+  const queueRef = useRef<QItem[]>([]);
+  // Which of the current lead's numbers is being dialed, and what happened on
+  // the earlier ones. When a number is not answered the next one is tried
+  // before moving on to the next lead.
+  const attemptRef = useRef(0);
+  const attemptsRef = useRef<DialOutcome[]>([]);
+  const sameLeadRef = useRef(false);
+  const wrongRef = useRef(false);
+  const dialingNumRef = useRef("");
+  const [dialing, setDialing] = useState({ num: "", index: 0, total: 0 });
   const posRef = useRef(-1);
   const runRef = useRef<"off" | "dialing" | "gap" | "paused" | "done">("off");
   const pausedRef = useRef(false);
@@ -179,11 +196,12 @@ export default function AutoDialer({
     clearTick();
     if (runRef.current === "off" || runRef.current === "done") return;
 
-    let next: DialLead | null = null;
+    sameLeadRef.current = false;
+    let next: QItem | null = null;
     while (posRef.current + 1 < queueRef.current.length) {
       posRef.current += 1;
       const candidate = queueRef.current[posRef.current];
-      if (!outcomesRef.current[candidate.id]) {
+      if (!outcomesRef.current[candidate.id] && candidate.nums.length > 0) {
         next = candidate;
         break;
       }
@@ -203,14 +221,61 @@ export default function AutoDialer({
       return;
     }
 
-    currentRef.current = next.id;
-    setCurrentId(next.id);
+    attemptRef.current = 0;
+    attemptsRef.current = [];
+    placeCall(next);
+  }, [finish, setRunState]);
+
+  // Dials the current attempt (attemptRef) of a lead.
+  function placeCall(item: QItem) {
+    const num = item.nums[attemptRef.current];
+    currentRef.current = item.id;
+    setCurrentId(item.id);
+    dialingNumRef.current = num;
+    setDialing({ num, index: attemptRef.current, total: item.nums.length });
     reachedRef.current = false;
     skipRef.current = false;
+    wrongRef.current = false;
     setNote("");
     setRunState("dialing");
-    void startCall(toE164(next.phone), { name: next.name, company: next.company });
-  }, [finish, setRunState]);
+    void startCall(num, { name: item.name, company: item.company });
+  }
+
+  // The same lead's next number, after one was not answered.
+  function dialSame() {
+    clearTick();
+    if (runRef.current === "off" || runRef.current === "done") return;
+    const item = queueRef.current[posRef.current];
+    if (!item) {
+      dialNext();
+      return;
+    }
+    placeCall(item);
+  }
+
+  // Called when a number's call is over. Not answered -> try the lead's next
+  // number; answered, or out of numbers -> the lead is done and its overall
+  // result is saved.
+  function finishNumber(outcome: DialOutcome) {
+    const item = queueRef.current[posRef.current];
+    attemptsRef.current.push(outcome);
+    const more = !!item && attemptRef.current + 1 < item.nums.length;
+    if (outcome !== "answered" && more) {
+      attemptRef.current += 1;
+      sameLeadRef.current = true;
+      return;
+    }
+    const a = attemptsRef.current;
+    const final: DialOutcome = a.includes("answered")
+      ? "answered"
+      : a.includes("no answer")
+      ? "no answer"
+      : a.includes("failed")
+      ? "failed"
+      : "skipped";
+    record(currentRef.current, final);
+    sameLeadRef.current = false;
+  }
 
   // After a call that was actually answered the gap is longer, so there is
   // time to press Interested / Block on it before the next number is dialed.
@@ -225,9 +290,11 @@ export default function AutoDialer({
       setCountdown(left);
       if (left <= 0) {
         clearTick();
-        dialNext();
+        if (sameLeadRef.current) dialSame();
+        else dialNext();
       }
     }, 1000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialNext, setRunState]);
 
   // Watch the shared call state and react when the dialed call ends.
@@ -240,22 +307,30 @@ export default function AutoDialer({
 
       if (s.status === "idle" && skipRef.current) {
         skipRef.current = false;
-        record(currentRef.current, "skipped");
+        finishNumber("skipped");
         beginGap();
       } else if (s.status === "ended") {
         const skippedNow = skipRef.current;
         skipRef.current = false;
-        record(
-          currentRef.current,
-          skippedNow ? "skipped" : reachedRef.current ? "answered" : "no answer"
-        );
+        // "Wrong number" pressed on this call: it counts as not reached, so
+        // the lead's next number is tried.
+        const wrong = wrongRef.current;
+        wrongRef.current = false;
+        const outcome: DialOutcome = skippedNow
+          ? "skipped"
+          : wrong
+          ? "failed"
+          : reachedRef.current
+          ? "answered"
+          : "no answer";
+        finishNumber(outcome);
         if (pausedRef.current) {
           setRunState("paused");
         } else {
-          beginGap(!skippedNow && reachedRef.current ? ANSWERED_GAP_SECONDS : GAP_SECONDS);
+          beginGap(outcome === "answered" ? ANSWERED_GAP_SECONDS : GAP_SECONDS);
         }
       } else if (s.status === "error") {
-        record(currentRef.current, "failed");
+        finishNumber("failed");
         if (/microphone|not enabled|not configured|could not start calling/i.test(s.error)) {
           dismissCallError();
           finish(s.error || "Auto-dial stopped.");
@@ -266,7 +341,20 @@ export default function AutoDialer({
         }
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beginGap, finish, record, setRunState]);
+
+  // The rep pressed "Wrong / Disconnected" on the number being dialed.
+  useEffect(() => {
+    const onWrong = (e: Event) => {
+      const phone = toE164(String((e as CustomEvent).detail?.phone || ""));
+      if (runRef.current === "dialing" && phone === dialingNumRef.current) {
+        wrongRef.current = true;
+      }
+    };
+    window.addEventListener("dialer-wrong-number", onWrong);
+    return () => window.removeEventListener("dialer-wrong-number", onWrong);
+  }, []);
 
   useEffect(
     () => () => {
@@ -337,22 +425,31 @@ export default function AutoDialer({
     const alreadyDone = Object.keys(outcomesRef.current).length;
 
     const seen = new Set<string>();
-    const queue: DialLead[] = [];
+    const queue: QItem[] = [];
     let invalid = 0;
+    const numbersOf = (l: DialLead, dropBad: boolean) => {
+      const bad = new Set(dropBad ? (l.badPhones || []).map((p) => toE164(String(p))) : []);
+      const out: string[] = [];
+      for (const raw of [l.phone, l.phone2, l.phone3, l.phone4]) {
+        const n = toE164(String(raw || ""));
+        if (/^\+\d{8,15}$/.test(n) && !bad.has(n) && !out.includes(n)) out.push(n);
+      }
+      return out;
+    };
     for (const lead of leads) {
-      const phone = toE164(String(lead.phone || ""));
       if (outcomesRef.current[lead.id]) {
-        seen.add(phone);
-        queue.push(lead);
+        numbersOf(lead, false).forEach((n) => seen.add(n));
+        queue.push({ ...lead, nums: [] });
         continue;
       }
-      if (!/^\+\d{8,15}$/.test(phone) || skipStatus(lead.status) || seen.has(phone)) {
+      const fresh = numbersOf(lead, true).filter((n) => !seen.has(n));
+      if (skipStatus(lead.status) || fresh.length === 0) {
         invalid += 1;
         outcomesRef.current[lead.id] = "skipped";
         continue;
       }
-      seen.add(phone);
-      queue.push(lead);
+      fresh.forEach((n) => seen.add(n));
+      queue.push({ ...lead, nums: fresh });
     }
 
     let blockedCount = 0;
@@ -366,14 +463,16 @@ export default function AutoDialer({
         body: JSON.stringify({
           phones: queue
             .filter((l) => !outcomesRef.current[l.id])
-            .map((l) => toE164(l.phone)),
+            .flatMap((l) => l.nums),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json?.ok === false) throw new Error(json?.error || "Screening failed.");
       const blocked = new Set<string>(json.blocked || []);
       for (const lead of queue) {
-        if (!outcomesRef.current[lead.id] && blocked.has(toE164(lead.phone))) {
+        if (outcomesRef.current[lead.id]) continue;
+        lead.nums = lead.nums.filter((n) => !blocked.has(n));
+        if (lead.nums.length === 0) {
           outcomesRef.current[lead.id] = "skipped";
           blockedCount += 1;
         }
@@ -427,7 +526,10 @@ export default function AutoDialer({
       if (runRef.current === "gap") setNote("Paused.");
     } else {
       setNote("");
-      if (runRef.current === "paused") dialNext();
+      if (runRef.current === "paused") {
+        if (sameLeadRef.current) dialSame();
+        else dialNext();
+      }
     }
   }
 
@@ -437,7 +539,8 @@ export default function AutoDialer({
       hangUp();
     } else if (runRef.current === "gap") {
       clearTick();
-      dialNext();
+      if (sameLeadRef.current) dialSame();
+      else dialNext();
     }
   }
 
@@ -538,7 +641,8 @@ export default function AutoDialer({
           {run === "dialing" && current && (
             <span>
               Calling <strong>{current.company || current.name || "-"}</strong>
-              {current.company && current.name ? ` (${current.name})` : ""} {current.phone}
+              {current.company && current.name ? ` (${current.name})` : ""} {dialing.num || current.phone}
+              {dialing.total > 1 ? ` - number ${dialing.index + 1} of ${dialing.total}` : ""}
               {call?.status === "in-call" ? " - connected" : call?.status === "ringing" ? " - ringing" : ""}
             </span>
           )}
