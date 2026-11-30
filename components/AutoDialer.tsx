@@ -35,6 +35,7 @@ export type DialLead = {
   phone3?: string;
   phone4?: string;
   badPhones?: string[];
+  numStatus?: Record<string, string>;
   status?: string;
   dialStatus?: string;
 };
@@ -95,6 +96,10 @@ export default function AutoDialer({
 }: Props) {
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
+  const leadsRef = useRef(leads);
+  leadsRef.current = leads;
+  // Manual (non auto-dial) call being watched, so its result is saved too.
+  const manualRef = useRef({ to: "", reached: false });
   const [available, setAvailable] = useState(false);
   const [call, setCall] = useState<CallState | null>(null);
   const [run, setRun] = useState<"off" | "dialing" | "gap" | "paused" | "done">("off");
@@ -147,6 +152,24 @@ export default function AutoDialer({
   const setRunState = useCallback((s: "off" | "dialing" | "gap" | "paused" | "done") => {
     runRef.current = s;
     setRun(s);
+  }, []);
+
+  // Saves the result of one number (auto-dialed or called by hand) on its lead.
+  const recordNumber = useCallback((rawNum: string, outcome: DialOutcome) => {
+    const num = toE164(rawNum);
+    if (!num) return;
+    const lead = leadsRef.current.find((l) =>
+      [l.phone, l.phone2, l.phone3, l.phone4].some((x) => x && toE164(String(x)) === num)
+    );
+    if (!lead) return;
+    const key = num.replace(/\D/g, "");
+    void updateDoc(doc(db, "leads", lead.id), {
+      [`numStatus.${key}`]: outcome,
+      dialedAt: serverTimestamp(),
+    }).catch((e) => console.error("Could not save number status", e));
+    window.dispatchEvent(
+      new CustomEvent("number-status", { detail: { id: lead.id, key, outcome } })
+    );
   }, []);
 
   // Records a dialed lead's outcome and saves it on the lead, so a later
@@ -259,6 +282,7 @@ export default function AutoDialer({
   function finishNumber(outcome: DialOutcome) {
     const item = queueRef.current[posRef.current];
     attemptsRef.current.push(outcome);
+    recordNumber(dialingNumRef.current, outcome);
     const more = !!item && attemptRef.current + 1 < item.nums.length;
     if (outcome !== "answered" && more) {
       attemptRef.current += 1;
@@ -301,7 +325,17 @@ export default function AutoDialer({
   useEffect(() => {
     return subscribeCall((s) => {
       setCall(s);
-      if (runRef.current !== "dialing") return;
+      if (runRef.current !== "dialing") {
+        const m = manualRef.current;
+        if (s.to && ["connecting", "ringing", "in-call"].includes(s.status)) {
+          if (m.to !== s.to) manualRef.current = { to: s.to, reached: false };
+          if (s.status === "in-call") manualRef.current.reached = true;
+        } else if (m.to && (s.status === "ended" || s.status === "error")) {
+          recordNumber(m.to, s.status === "error" ? "failed" : m.reached ? "answered" : "no answer");
+          manualRef.current = { to: "", reached: false };
+        }
+        return;
+      }
 
       if (s.status === "in-call") reachedRef.current = true;
 
@@ -388,13 +422,14 @@ export default function AutoDialer({
     if (!window.confirm("Clear all saved call statuses and start this list from the beginning?")) {
       return;
     }
-    const ids = leads.filter((l) => l.dialStatus || outcomesRef.current[l.id]).map((l) => l.id);
+    const ids = leads.filter((l) => l.dialStatus || outcomesRef.current[l.id] || (l.numStatus && Object.keys(l.numStatus).length)).map((l) => l.id);
     try {
       for (let i = 0; i < ids.length; i += 400) {
         const batch = writeBatch(db);
         ids.slice(i, i + 400).forEach((id) =>
           batch.update(doc(db, "leads", id), {
             dialStatus: deleteField(),
+            numStatus: deleteField(),
             dialedAt: deleteField(),
           })
         );

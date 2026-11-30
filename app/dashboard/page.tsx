@@ -54,6 +54,7 @@ type LeadItem = {
   phone4?: string;
   badPhones?: string[];
   interestedPhone?: string;
+  numStatus?: Record<string, string>;
   rawPhone?: string;
   status?: string;
   validationNote?: string;
@@ -812,6 +813,7 @@ export default function DashboardPage() {
           phone4: data.phone4 || "",
           badPhones: Array.isArray(data.badPhones) ? data.badPhones.map(String) : [],
           interestedPhone: data.interestedPhone ? String(data.interestedPhone) : "",
+          numStatus: data.numStatus && typeof data.numStatus === "object" ? (data.numStatus as Record<string, string>) : {},
           voicemail: data.voicemail === true,
           archived: data.archived === true,
           interested: data.interested === true,
@@ -1806,8 +1808,20 @@ export default function DashboardPage() {
         })
       );
     };
+    const onNumStatus = (e: Event) => {
+      const d = (e as CustomEvent).detail as { id: string; key: string; outcome: string };
+      setSelectedLeads((prev) =>
+        prev.map((l) =>
+          l.id === d.id ? { ...l, numStatus: { ...(l.numStatus || {}), [d.key]: d.outcome } } : l
+        )
+      );
+    };
+    window.addEventListener("number-status", onNumStatus);
     window.addEventListener("lead-disposition", handler);
-    return () => window.removeEventListener("lead-disposition", handler);
+    return () => {
+      window.removeEventListener("lead-disposition", handler);
+      window.removeEventListener("number-status", onNumStatus);
+    };
   }, []);
 
   // Large uploads (thousands of leads) rendered every row at once, which
@@ -2557,7 +2571,9 @@ export default function DashboardPage() {
                       onSaved={(id, outcome) =>
                         setSelectedLeads((prev) =>
                           prev.map((l) =>
-                            l.id === id ? { ...l, dialStatus: outcome || "" } : l
+                            l.id === id
+                              ? { ...l, dialStatus: outcome || "", ...(outcome ? {} : { numStatus: {} }) }
+                              : l
                           )
                         )
                       }
@@ -2655,6 +2671,22 @@ export default function DashboardPage() {
                                                 company={lead.company}
                                               />
                                             ) : null}
+                                            {workMode === "dialer" && !bad ? (() => {
+                                              const st = (lead.numStatus || {})[String(num).replace(/\D/g, "")];
+                                              if (!st) return null;
+                                              const tones: Record<string, [string, string]> = {
+                                                answered: ["#dcfce7", "#15803d"],
+                                                "no answer": ["#fef3c7", "#b45309"],
+                                                failed: ["#fee2e2", "#b91c1c"],
+                                                skipped: ["#e5e7eb", "#4b5563"],
+                                              };
+                                              const [bg, fg] = tones[st] || tones.skipped;
+                                              return (
+                                                <span style={{ background: bg, color: fg, borderRadius: 999, padding: "3px 9px", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}>
+                                                  {st === "answered" ? "Answered" : st === "no answer" ? "No answer" : st === "failed" ? "Failed" : "Skipped"}
+                                                </span>
+                                              );
+                                            })() : null}
                                             {workMode === "dialer" && !bad ? (() => {
                                               const isFav =
                                                 lead.interested === true &&
