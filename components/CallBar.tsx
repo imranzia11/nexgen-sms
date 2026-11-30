@@ -27,6 +27,7 @@ type Mark = "interested" | "blocked" | "bad" | "saving" | "error";
 export default function CallBar() {
   const [call, setCall] = useState<CallState | null>(null);
   const [lastTo, setLastTo] = useState("");
+  const [lastWho, setLastWho] = useState({ name: "", company: "" });
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -38,6 +39,7 @@ export default function CallBar() {
   useEffect(() => {
     if (call && call.status !== "idle" && call.to) {
       setLastTo(call.to);
+      setLastWho({ name: call.name || "", company: call.company || "" });
       if (clearTimer.current) clearTimeout(clearTimer.current);
     } else if (call && call.status === "idle" && lastTo) {
       if (clearTimer.current) clearTimeout(clearTimer.current);
@@ -114,6 +116,10 @@ export default function CallBar() {
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
           <div>
             <div style={labelStyle}>Last call</div>
+            {lastWho.company || lastWho.name ? (
+              <div style={bizStyle}>{lastWho.company || lastWho.name}</div>
+            ) : null}
+            {lastWho.company && lastWho.name ? <div style={labelStyle}>{lastWho.name}</div> : null}
             <div style={numberStyle}>{lastTo}</div>
           </div>
           <button type="button" onClick={() => setLastTo("")} style={muteButtonStyle}>
@@ -141,6 +147,10 @@ export default function CallBar() {
     <div style={{ ...barStyle, flexDirection: "column", alignItems: "stretch" }} role="status">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
         <div style={{ minWidth: 0 }}>
+          {call!.company || call!.name ? (
+            <div style={bizStyle}>{call!.company || call!.name}</div>
+          ) : null}
+          {call!.company && call!.name ? <div style={labelStyle}>{call!.name}</div> : null}
           <div style={numberStyle}>{call!.to}</div>
           <div style={labelStyle}>{call!.status === "error" ? call!.error : label}</div>
         </div>
@@ -192,6 +202,15 @@ const barStyle: CSSProperties = {
 const numberStyle: CSSProperties = {
   fontSize: 17,
   fontWeight: 800,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
+
+const bizStyle: CSSProperties = {
+  fontSize: 22,
+  fontWeight: 900,
+  lineHeight: 1.2,
+  marginBottom: 2,
   overflow: "hidden",
   textOverflow: "ellipsis",
 };

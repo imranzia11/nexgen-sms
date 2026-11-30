@@ -68,7 +68,11 @@ export default function CallButton({
   size = 36,
   variant = "round",
   title = "Call this number",
+  name,
+  company,
 }: {
+  name?: string;
+  company?: string;
   phone: string;
   size?: number;
   variant?: "round" | "prominent";
@@ -109,7 +113,7 @@ export default function CallButton({
     e.preventDefault();
     e.stopPropagation();
     if (busy) return;
-    void startCall(phone);
+    void startCall(phone, { name, company });
   };
 
   const prominent = variant === "prominent";

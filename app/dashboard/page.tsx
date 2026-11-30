@@ -2435,7 +2435,12 @@ export default function DashboardPage() {
                                     <span>{lead.phone}</span>
                                     {workMode === "dialer" ? (
                                       <>
-                                    <CallButton phone={lead.phone || ""} size={28} />
+                                    <CallButton
+                                      phone={lead.phone || ""}
+                                      size={28}
+                                      name={lead.name}
+                                      company={lead.company}
+                                    />
                                     <button
                                       type="button"
                                       title={lead.interested ? "Marked interested" : "Mark as interested (opens it in Replies)"}

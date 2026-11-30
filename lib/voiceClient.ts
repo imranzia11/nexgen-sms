@@ -12,12 +12,23 @@ export type CallStatus = "idle" | "connecting" | "ringing" | "in-call" | "ended"
 export type CallState = {
   status: CallStatus;
   to: string;
+  // Who is being called, shown in the call panel (optional).
+  name: string;
+  company: string;
   muted: boolean;
   seconds: number;
   error: string;
 };
 
-const initialState: CallState = { status: "idle", to: "", muted: false, seconds: 0, error: "" };
+const initialState: CallState = {
+  status: "idle",
+  to: "",
+  name: "",
+  company: "",
+  muted: false,
+  seconds: 0,
+  error: "",
+};
 
 let state: CallState = initialState;
 const listeners = new Set<(s: CallState) => void>();
@@ -142,11 +153,17 @@ function finishCall() {
   }, 2500);
 }
 
-export async function startCall(to: string) {
+export async function startCall(to: string, meta?: { name?: string; company?: string }) {
   if (activeCall || state.status === "connecting") return;
 
   try {
-    setState({ ...initialState, status: "connecting", to });
+    setState({
+      ...initialState,
+      status: "connecting",
+      to,
+      name: String(meta?.name || "").trim(),
+      company: String(meta?.company || "").trim(),
+    });
     const dev = await ensureDevice();
 
     // Asks the browser for microphone access the first time.

@@ -27,6 +27,7 @@ import {
 export type DialLead = {
   id: string;
   name?: string;
+  company?: string;
   phone: string;
   status?: string;
   dialStatus?: string;
@@ -197,7 +198,7 @@ export default function AutoDialer({ leads, onProgress, resetKey, onSaved }: Pro
     skipRef.current = false;
     setNote("");
     setRunState("dialing");
-    void startCall(toE164(next.phone));
+    void startCall(toE164(next.phone), { name: next.name, company: next.company });
   }, [finish, setRunState]);
 
   // After a call that was actually answered the gap is longer, so there is
@@ -516,7 +517,8 @@ export default function AutoDialer({ leads, onProgress, resetKey, onSaved }: Pro
         <div style={{ fontSize: 14 }}>
           {run === "dialing" && current && (
             <span>
-              Calling <strong>{current.name || "-"}</strong> {current.phone}
+              Calling <strong>{current.company || current.name || "-"}</strong>
+              {current.company && current.name ? ` (${current.name})` : ""} {current.phone}
               {call?.status === "in-call" ? " - connected" : call?.status === "ringing" ? " - ringing" : ""}
             </span>
           )}
