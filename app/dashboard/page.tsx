@@ -307,12 +307,18 @@ function guessNameFromRow(row: RowData) {
     /^m[ae]r?chant/i,
     /^(full|customer|contact|owner|first)[\s_]*name/i,
     /^name$/i,
-    /^owner/i,
+    /owner|principal|contact|decision/i,
     /name/i,
   ];
   const keys = Object.keys(row || {}).filter(
-    (k) => !/phone|number|mobile|cell|email|file/i.test(k)
+    (k) => !/phone|number|mobile|cell|email|file|business|company|dba|legal/i.test(k)
   );
+  // "Owner First Name" + "Owner Last Name" style columns are joined.
+  const firstKey = keys.find((k) => /first/i.test(k) && String(row[k] || "").trim() !== "");
+  const lastKey = keys.find((k) => /last|surname/i.test(k) && String(row[k] || "").trim() !== "");
+  if (firstKey && lastKey) {
+    return `${String(row[firstKey]).trim()} ${String(row[lastKey]).trim()}`;
+  }
   for (const rx of preferred) {
     const key = keys.find((k) => rx.test(k.trim()) && String(row[k] || "").trim() !== "");
     if (key) return String(row[key]).trim();
