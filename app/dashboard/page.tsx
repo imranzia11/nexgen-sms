@@ -375,6 +375,18 @@ function extractLeadExtras(row: RowData) {
   };
 }
 
+const compactBtn = (bg: string, color: string): CSSProperties => ({
+  border: "none",
+  background: bg,
+  color,
+  borderRadius: 10,
+  padding: "7px 13px",
+  fontSize: 13,
+  fontWeight: 700,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+});
+
 const IMPORT_HEADERS = [
   "Merchant Name",
   "Company/Business Name",
@@ -2422,7 +2434,7 @@ export default function DashboardPage() {
                   ) : filteredUploads.length === 0 ? (
                     <EmptyState text="No imported files found." />
                   ) : (
-                    <div style={{ display: "grid", gap: 14 }}>
+                    <div style={{ display: "grid", gap: 8 }}>
                       {filteredUploads.map((upload) => {
                         const selected = selectedUploadId === upload.id;
                         const tone = statusChipTone(upload.status);
@@ -2433,6 +2445,8 @@ export default function DashboardPage() {
                             style={{
                               ...fileCardStyle,
                               // Selected file = green; unselected = plain grey.
+                              padding: "12px 16px",
+                              borderRadius: 14,
                               border: selected
                                 ? "2px solid #16a34a"
                                 : "1px solid rgba(15, 23, 42, 0.08)",
@@ -2440,101 +2454,95 @@ export default function DashboardPage() {
                                 ? "linear-gradient(135deg, #f0fdf4, #dcfce7)"
                                 : "#f8fafc",
                               boxShadow: selected
-                                ? "0 18px 40px rgba(22, 163, 74, 0.22)"
+                                ? "0 6px 18px rgba(22, 163, 74, 0.16)"
                                 : "none",
                               opacity: selected ? 1 : 0.9,
                             }}
                           >
-                            <div style={fileCardTopStyle}>
-                              <div style={{ minWidth: 0 }}>
-                                <div style={fileNameStyle}>
-                                  {upload.fileName}
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 14,
+                                flexWrap: "wrap",
+                                cursor: "pointer",
+                              }}
+                              onClick={() => setSelectedUploadId(upload.id)}
+                            >
+                              <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    fontSize: 16,
+                                    fontWeight: 800,
+                                    color: "#0f172a",
+                                  }}
+                                >
+                                  {selected ? <span style={{ color: "#16a34a" }}>✓</span> : null}
+                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {upload.fileName}
+                                  </span>
+                                  <span
+                                    style={{
+                                      background: tone.bg,
+                                      color: tone.text,
+                                      border: `1px solid ${tone.border}`,
+                                      borderRadius: 999,
+                                      padding: "2px 9px",
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      textTransform: "capitalize",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {upload.status || "imported"}
+                                  </span>
                                 </div>
-                                <div style={fileMetaStyle}>
-                                  UUID: {truncateMiddle(upload.id, 10, 8)}
+                                <div style={{ fontSize: 13, color: "#64748b", marginTop: 3 }}>
+                                  {upload.createdAtLabel} · {upload.totalRows} rows · {upload.validPhoneRows} valid phones
                                 </div>
                               </div>
 
                               <div
-                                style={{
-                                  background: tone.bg,
-                                  color: tone.text,
-                                  border: `1px solid ${tone.border}`,
-                                  borderRadius: 999,
-                                  padding: "8px 12px",
-                                  fontSize: 13,
-                                  fontWeight: 700,
-                                  textTransform: "capitalize",
-                                  whiteSpace: "nowrap",
-                                }}
+                                style={{ display: "flex", gap: 8, alignItems: "center" }}
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                {upload.status || "imported"}
+                                {!selected ? (
+                                  <button
+                                    onClick={() => setSelectedUploadId(upload.id)}
+                                    style={compactBtn("#0f766e", "#fff")}
+                                  >
+                                    Select
+                                  </button>
+                                ) : null}
+                                <button
+                                  onClick={() => handleMoveUpload(upload.id)}
+                                  disabled={movingUploadId === upload.id}
+                                  style={{
+                                    ...compactBtn("#f1f5f9", "#334155"),
+                                    opacity: movingUploadId === upload.id ? 0.65 : 1,
+                                  }}
+                                >
+                                  {movingUploadId === upload.id
+                                    ? "Moving..."
+                                    : workMode === "sms"
+                                    ? "Move to Dialer"
+                                    : "Move to Messaging"}
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteUpload(upload.id)}
+                                  disabled={deletingUploadId === upload.id}
+                                  title="Delete file"
+                                  style={{
+                                    ...compactBtn("#fee2e2", "#b91c1c"),
+                                    opacity: deletingUploadId === upload.id ? 0.65 : 1,
+                                  }}
+                                >
+                                  {deletingUploadId === upload.id ? "Deleting..." : "Delete"}
+                                </button>
                               </div>
-                            </div>
-
-                            <div style={fileStatsRowStyle}>
-                              <MiniData
-                                label="Imported"
-                                value={upload.createdAtLabel}
-                              />
-                              <MiniData
-                                label="Rows"
-                                value={String(upload.totalRows)}
-                              />
-                              <MiniData
-                                label="Valid Phones"
-                                value={String(upload.validPhoneRows)}
-                              />
-                            </div>
-
-                            <div style={fileActionsStyle}>
-                              <button
-                                onClick={() => setSelectedUploadId(upload.id)}
-                                style={
-                                  selected
-                                    ? {
-                                        ...selectedButtonStyle,
-                                        background: "#16a34a",
-                                        boxShadow: "0 6px 16px rgba(22,163,74,0.4)",
-                                      }
-                                    : {
-                                        ...secondaryButtonStyle,
-                                        background: "#e2e8f0",
-                                        color: "#334155",
-                                      }
-                                }
-                              >
-                                {selected ? "✓ Selected" : "Select File"}
-                              </button>
-
-                              <button
-                                onClick={() => handleMoveUpload(upload.id)}
-                                disabled={movingUploadId === upload.id}
-                                style={{
-                                  ...secondaryButtonStyle,
-                                  opacity: movingUploadId === upload.id ? 0.65 : 1,
-                                }}
-                              >
-                                {movingUploadId === upload.id
-                                  ? "Moving..."
-                                  : workMode === "sms"
-                                  ? "Move to Dialer"
-                                  : "Move to Messaging"}
-                              </button>
-
-                              <button
-                                onClick={() => handleDeleteUpload(upload.id)}
-                                disabled={deletingUploadId === upload.id}
-                                style={{
-                                  ...dangerButtonStyle,
-                                  opacity:
-                                    deletingUploadId === upload.id ? 0.65 : 1,
-                                }}
-                              >
-                                {deletingUploadId === upload.id
-                                  ? "Deleting..."
-                                  : "Delete"}
-                              </button>
                             </div>
                           </div>
                         );
