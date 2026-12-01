@@ -2635,14 +2635,19 @@ export default function DashboardPage() {
                       <table style={tableStyle}>
                         <thead>
                           <tr>
-                            <th style={thStyle}>Name / Company</th>
+                            <th style={thStyle}>{workMode === "dialer" ? "Name" : "Name / Company"}</th>
+                            {workMode === "dialer" ? <th style={thStyle}>Business</th> : null}
                             <th style={thStyle}>Phone</th>
                             {workMode === "dialer" ? <th style={thStyle}>Call Status</th> : null}
-                            <th style={thStyle}>Email</th>
-                            <th style={thStyle}>Location</th>
-                            <th style={thStyle}>Revenue</th>
-                            <th style={thStyle}>Status</th>
-                            <th style={thStyle}>Validation</th>
+                            {workMode !== "dialer" ? (
+                              <>
+                                <th style={thStyle}>Email</th>
+                                <th style={thStyle}>Location</th>
+                                <th style={thStyle}>Revenue</th>
+                                <th style={thStyle}>Status</th>
+                                <th style={thStyle}>Validation</th>
+                              </>
+                            ) : null}
                           </tr>
                         </thead>
                         <tbody>
@@ -2677,17 +2682,20 @@ export default function DashboardPage() {
                                     >
                                       ✎ Edit
                                     </button>
-                                    {lead.name || lead.company || "-"}
+                                    {workMode === "dialer" ? lead.name || "-" : lead.name || lead.company || "-"}
                                     {lead.interested ? (
                                       <span style={{ marginLeft: 8, color: "#16a34a", fontSize: 12 }}>
                                         ★ Interested
                                       </span>
                                     ) : null}
                                   </div>
-                                  {lead.name && lead.company ? (
+                                  {workMode !== "dialer" && lead.name && lead.company ? (
                                     <div style={{ fontSize: 12, opacity: 0.7 }}>{lead.company}</div>
                                   ) : null}
                                 </td>
+                                {workMode === "dialer" ? (
+                                  <td style={{ ...tdStyle, fontWeight: 700 }}>{lead.company || "-"}</td>
+                                ) : null}
                                 <td style={tdStyle}>
                                   <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
                                     <div style={{ display: "grid", gap: 6 }}>
@@ -2816,6 +2824,8 @@ export default function DashboardPage() {
                                   })()}
                                 </td>
                                 ) : null}
+                                {workMode !== "dialer" ? (
+                                  <>
                                 <td style={tdStyle}>{lead.email || "-"}</td>
                                 <td style={tdStyle}>
                                   {[lead.city, [lead.state, lead.zip].filter(Boolean).join(" ")]
@@ -2842,6 +2852,8 @@ export default function DashboardPage() {
                                 <td style={tdStyle}>
                                   {lead.validationNote || "-"}
                                 </td>
+                                  </>
+                                ) : null}
                               </tr>
                             );
                           })}
