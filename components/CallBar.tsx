@@ -16,6 +16,13 @@ import { openDialPad } from "./DialPad";
 // while after it) the rep can mark the number as an interested customer
 // (it then appears in Replies, ready to text) or block it.
 
+// Older imports kept "Business  date  EIN" in one cell; show only the name.
+function clean(v?: string) {
+  const t = String(v || "");
+  const m = t.match(/^(.*?)\s+\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}\b/);
+  return (m ? m[1] : t).trim();
+}
+
 function formatTime(total: number) {
   const m = Math.floor(total / 60);
   const s = total % 60;
@@ -39,7 +46,7 @@ export default function CallBar() {
   useEffect(() => {
     if (call && call.status !== "idle" && call.to) {
       setLastTo(call.to);
-      setLastWho({ name: call.name || "", company: call.company || "" });
+      setLastWho({ name: clean(call.name), company: clean(call.company) });
       if (clearTimer.current) clearTimeout(clearTimer.current);
     } else if (call && call.status === "idle" && lastTo) {
       if (clearTimer.current) clearTimeout(clearTimer.current);
@@ -132,7 +139,7 @@ export default function CallBar() {
             {lastWho.company || lastWho.name ? (
               <div style={bizStyle}>{lastWho.company || lastWho.name}</div>
             ) : null}
-            {lastWho.company && lastWho.name ? <div style={labelStyle}>{lastWho.name}</div> : null}
+            {lastWho.company && lastWho.name ? <div style={labelStyle}>Owner: {lastWho.name}</div> : null}
             <div style={numberStyle}>{lastTo}</div>
           </div>
           <button type="button" onClick={() => setLastTo("")} style={muteButtonStyle}>
@@ -160,10 +167,12 @@ export default function CallBar() {
     <div style={{ ...barStyle, flexDirection: "column", alignItems: "stretch" }} role="status">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
         <div style={{ minWidth: 0 }}>
-          {call!.company || call!.name ? (
-            <div style={bizStyle}>{call!.company || call!.name}</div>
+          {clean(call!.company) || clean(call!.name) ? (
+            <div style={bizStyle}>{clean(call!.company) || clean(call!.name)}</div>
           ) : null}
-          {call!.company && call!.name ? <div style={labelStyle}>{call!.name}</div> : null}
+          {clean(call!.company) && clean(call!.name) ? (
+            <div style={labelStyle}>Owner: {clean(call!.name)}</div>
+          ) : null}
           <div style={numberStyle}>{call!.to}</div>
           <div style={labelStyle}>{call!.status === "error" ? call!.error : label}</div>
         </div>
