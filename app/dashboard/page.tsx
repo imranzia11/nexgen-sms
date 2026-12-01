@@ -36,7 +36,7 @@ import CallNumberCard from "../../components/CallNumberCard";
 import BillingNavCard from "../../components/BillingNavCard";
 import CallButton from "../../components/CallButton";
 import LeadEditModal from "../../components/LeadEditModal";
-import ColumnMapModal, { applyMapping, type ColumnMap } from "../../components/ColumnMapModal";
+import ColumnMapModal, { applyMapping, expandMultiline, type ColumnMap } from "../../components/ColumnMapModal";
 import { DialPadButton } from "../../components/DialPad";
 import { markInterested } from "../../lib/callDisposition";
 import { modeOf, type WorkMode } from "../../lib/mode";
@@ -1008,7 +1008,12 @@ export default function DashboardPage() {
       data: RowData[];
       meta: { fields?: string[] };
     }) => {
-      const headers = (results.meta.fields || []).filter((f) => String(f).trim() !== "");
+      const expanded = expandMultiline(
+        results.data || [],
+        (results.meta.fields || []).filter((f) => String(f).trim() !== "")
+      );
+      const headers = expanded.headers;
+      results = { data: expanded.rows, meta: { fields: headers } };
       if (!headers.length) {
         showToast("No column headers found in this file.", "error");
         setUploading(false);

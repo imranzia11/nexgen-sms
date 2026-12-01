@@ -43,6 +43,42 @@ const GUESS: Record<string, RegExp> = {
   amount: /amount|requested/i,
 };
 
+// Some sheets pack several fields into ONE cell, one per line (header cell
+// "Owner Name / Owner DOB / Business Address ..." over cells holding the
+// matching lines). Splits such columns into one column per line.
+export function expandMultiline(rows: Record<string, string>[], headers: string[]) {
+  const split = (v: string) =>
+    String(v ?? "")
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter((x) => x !== "");
+  const multi = headers.filter((h) => split(h).length > 1);
+  if (multi.length === 0) return { rows, headers };
+
+  const outHeaders: string[] = [];
+  for (const h of headers) {
+    if (multi.includes(h)) outHeaders.push(...split(h));
+    else outHeaders.push(h);
+  }
+  const outRows = rows.map((r) => {
+    const o: Record<string, string> = {};
+    for (const h of headers) {
+      if (!multi.includes(h)) {
+        o[h] = r[h];
+        continue;
+      }
+      const names = split(h);
+      const parts = split(r[h]);
+      names.forEach((n, i) => {
+        // The last column takes any extra lines.
+        o[n] = i === names.length - 1 ? parts.slice(i).join(" ") : parts[i] || "";
+      });
+    }
+    return o;
+  });
+  return { rows: outRows, headers: outHeaders };
+}
+
 export type ColumnMap = Record<string, string>;
 
 export function guessMapping(headers: string[]): ColumnMap {
