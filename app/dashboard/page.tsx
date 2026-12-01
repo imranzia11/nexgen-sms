@@ -36,6 +36,7 @@ import CallNumberCard from "../../components/CallNumberCard";
 import BillingNavCard from "../../components/BillingNavCard";
 import CallButton from "../../components/CallButton";
 import LeadEditModal from "../../components/LeadEditModal";
+import ColumnMapModal, { applyMapping, type ColumnMap } from "../../components/ColumnMapModal";
 import { DialPadButton } from "../../components/DialPad";
 import { markInterested } from "../../lib/callDisposition";
 import { modeOf, type WorkMode } from "../../lib/mode";
@@ -364,7 +365,8 @@ function extractLeadExtras(row: RowData) {
   return {
     company: beforeDate(find(/company|business\s*name|dba/i, /phone|number|email/i)),
     email: find(/e-?mail/i),
-    address: find(/address|street/i, /e-?mail/i),
+    address: find(/address|street/i, /e-?mail|p\.?\s*o\.?\s*box/i),
+    poBox: find(/p\.?\s*o\.?\s*box/i),
     city: find(/^city/i),
     state: find(/^state|^st$/i),
     zip: find(/zip|postal/i),
@@ -484,6 +486,13 @@ export default function DashboardPage() {
   const [twilioNumber, setTwilioNumber] = useState("");
 
   const [uploading, setUploading] = useState(false);
+  const [mapRequest, setMapRequest] = useState<{
+    fileName: string;
+    headers: string[];
+    rows: RowData[];
+    onConfirm: (map: ColumnMap) => void;
+    onCancel: () => void;
+  } | null>(null);
   const [editLeadId, setEditLeadId] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [updatingSheet, setUpdatingSheet] = useState(false);
@@ -981,7 +990,38 @@ export default function DashboardPage() {
     setUploading(true);
     setUploadProgress(null);
 
+    // Every format (CSV, Excel, PDF) ends up here first: the rep maps the
+    // file's columns onto our fields, then the import runs on our headers.
     const processParsed = async (results: {
+      data: RowData[];
+      meta: { fields?: string[] };
+    }) => {
+      const headers = (results.meta.fields || []).filter((f) => String(f).trim() !== "");
+      if (!headers.length) {
+        showToast("No column headers found in this file.", "error");
+        setUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      setUploading(false);
+      setMapRequest({
+        fileName: file.name,
+        headers,
+        rows: results.data || [],
+        onConfirm: (map) => {
+          setMapRequest(null);
+          setUploading(true);
+          const mapped = applyMapping(results.data || [], map);
+          void processMapped({ data: mapped.data, meta: { fields: mapped.headers } });
+        },
+        onCancel: () => {
+          setMapRequest(null);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+        },
+      });
+    };
+
+    const processMapped = async (results: {
       data: RowData[];
       meta: { fields?: string[] };
     }) => {
@@ -2810,6 +2850,16 @@ export default function DashboardPage() {
                     </div>
                     </>
                   )}
+
+                  {mapRequest ? (
+                    <ColumnMapModal
+                      fileName={mapRequest.fileName}
+                      headers={mapRequest.headers}
+                      rows={mapRequest.rows}
+                      onConfirm={mapRequest.onConfirm}
+                      onCancel={mapRequest.onCancel}
+                    />
+                  ) : null}
 
                   {editLeadId && selectedLeads.find((l) => l.id === editLeadId) ? (
                     <LeadEditModal
