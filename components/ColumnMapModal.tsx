@@ -139,7 +139,7 @@ export default function ColumnMapModal({
   onCancel: () => void;
 }) {
   const [map, setMap] = useState<ColumnMap>(() => savedMapping(headers) || guessMapping(headers));
-  const sample = rows.slice(0, 2);
+  const sample = rows.slice(0, 1);
   const missing = MAP_FIELDS.filter((f) => f.required && !map[f.key]);
   const unused = useMemo(
     () => headers.filter((h) => !Object.values(map).includes(h)).length,

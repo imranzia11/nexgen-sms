@@ -167,5 +167,14 @@ export async function readPdfRows(file: File): Promise<PdfRows> {
       "This PDF has no readable text (it looks scanned). Export the list as CSV or Excel, or use a text-based PDF."
     );
   }
-  return rowsFromLines(allLines, pages);
+  const result = rowsFromLines(allLines, pages);
+  // Excel-made PDFs often run neighbouring columns together ("Owner NameOwner
+  // DOBBusiness Address"); their cells cannot be told apart reliably.
+  const runTogether = result.headers.some((h) => (h.match(/[a-z][A-Z]/g) || []).length >= 2);
+  if (result.mode === "table" && runTogether) {
+    throw new Error(
+      "This PDF's columns run together, so the fields can't be separated reliably. Export the sheet as CSV or Excel (.xlsx) and upload that instead."
+    );
+  }
+  return result;
 }
