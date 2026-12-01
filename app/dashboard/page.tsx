@@ -2440,7 +2440,7 @@ export default function DashboardPage() {
                     <EmptyState text="No imported files found." />
                   ) : (
                     <div style={{ display: "grid", gap: 8 }}>
-                      {filteredUploads.map((upload) => {
+                      {filteredUploads.map((upload, uploadIdx) => {
                         const selected = selectedUploadId === upload.id;
                         const tone = statusChipTone(upload.status);
 
@@ -2485,7 +2485,20 @@ export default function DashboardPage() {
                                     color: "#0f172a",
                                   }}
                                 >
-                                  {selected ? <span style={{ color: "#16a34a" }}>✓</span> : null}
+                                  <span
+                                    style={{
+                                      background: selected ? "#16a34a" : "#e2e8f0",
+                                      color: selected ? "#fff" : "#475569",
+                                      borderRadius: 8,
+                                      minWidth: 26,
+                                      textAlign: "center",
+                                      padding: "2px 6px",
+                                      fontSize: 13,
+                                      fontWeight: 800,
+                                    }}
+                                  >
+                                    {uploadIdx + 1}
+                                  </span>
                                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     {upload.fileName}
                                   </span>
