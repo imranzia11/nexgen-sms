@@ -2645,7 +2645,21 @@ export default function DashboardPage() {
                     />
                     ) : null}
                     <div style={tableWrapStyle}>
-                      <table style={tableStyle}>
+                      <table
+                        style={
+                          workMode === "dialer"
+                            ? { ...tableStyle, tableLayout: "fixed", minWidth: 940 }
+                            : tableStyle
+                        }
+                      >
+                        {workMode === "dialer" ? (
+                          <colgroup>
+                            <col style={{ width: "24%" }} />
+                            <col style={{ width: "26%" }} />
+                            <col style={{ width: "32%" }} />
+                            <col style={{ width: "18%" }} />
+                          </colgroup>
+                        ) : null}
                         <thead>
                           <tr>
                             <th style={thStyle}>{workMode === "dialer" ? "Name" : "Name / Company"}</th>
@@ -2676,7 +2690,13 @@ export default function DashboardPage() {
                                 }
                               >
                                 <td style={tdStyle}>
-                                  <div style={{ fontWeight: 700 }}>
+                                  <div
+                                    style={
+                                      workMode === "dialer"
+                                        ? { fontWeight: 700, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }
+                                        : { fontWeight: 700 }
+                                    }
+                                  >
                                     <button
                                       type="button"
                                       title="Edit this lead"
@@ -2685,7 +2705,7 @@ export default function DashboardPage() {
                                         border: "1px solid #cbd5e1",
                                         background: "#f1f5f9",
                                         cursor: "pointer",
-                                        marginRight: 10,
+                                        marginRight: workMode === "dialer" ? 0 : 10,
                                         padding: "6px 12px",
                                         borderRadius: 999,
                                         fontSize: 13,
@@ -2695,7 +2715,9 @@ export default function DashboardPage() {
                                     >
                                       ✎ Edit
                                     </button>
-                                    {workMode === "dialer" ? lead.name || "-" : lead.name || lead.company || "-"}
+                                    <span style={{ overflowWrap: "anywhere" }}>
+                                      {workMode === "dialer" ? lead.name || "-" : lead.name || lead.company || "-"}
+                                    </span>
                                     {lead.interested ? (
                                       <span style={{ marginLeft: 8, color: "#16a34a", fontSize: 12 }}>
                                         ★ Interested
@@ -2707,7 +2729,9 @@ export default function DashboardPage() {
                                   ) : null}
                                 </td>
                                 {workMode === "dialer" ? (
-                                  <td style={{ ...tdStyle, fontWeight: 700 }}>{lead.company || "-"}</td>
+                                  <td style={{ ...tdStyle, fontWeight: 700, overflowWrap: "anywhere", lineHeight: 1.35 }}>
+                                    {lead.company || "-"}
+                                  </td>
                                 ) : null}
                                 <td style={tdStyle}>
                                   <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
