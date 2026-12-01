@@ -302,7 +302,19 @@ function collectValidPhones(row: RowData, cols: string[]) {
   return out;
 }
 
+// Some exports pack "Name  date-of-birth  address" (or "Business  start-date
+// EIN") into one cell. Keep only the text before the first date.
+function beforeDate(v: string) {
+  const m = String(v || "").match(/^(.*?)\s+\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}\b/);
+  return (m ? m[1] : String(v || "")).trim();
+}
+
 function guessNameFromRow(row: RowData) {
+  const raw = guessNameFromRowRaw(row);
+  return beforeDate(String(raw || ""));
+}
+
+function guessNameFromRowRaw(row: RowData) {
   // Header-flexible: "Merchant name", "Marchant name", "Business Name",
   // "Owner", "Contact name" etc. Phone/number columns are never used.
   const preferred = [
@@ -350,7 +362,7 @@ function extractLeadExtras(row: RowData) {
     return key ? String(row[key]).trim() : "";
   };
   return {
-    company: find(/company|business\s*name|dba/i, /phone|number|email/i),
+    company: beforeDate(find(/company|business\s*name|dba/i, /phone|number|email/i)),
     email: find(/e-?mail/i),
     address: find(/address|street/i, /e-?mail/i),
     city: find(/^city/i),
