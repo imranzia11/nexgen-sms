@@ -83,6 +83,7 @@ type UploadItem = {
   totalRows: number;
   validPhoneRows: number;
   createdAtLabel: string;
+  sheetNo?: number;
 };
 
 type UploadItemWithSort = UploadItem & {
@@ -735,6 +736,8 @@ export default function DashboardPage() {
     setLeadPage(1);
   }, [leadSearch, selectedUploadId]);
 
+  const maxSheetRef = useRef(0);
+
   const loadUploads = async (uid?: string) => {
     try {
       setLoadingUploads(true);
@@ -752,6 +755,31 @@ export default function DashboardPage() {
 
       const snap = await getDocs(q);
 
+      // Every sheet has its own permanent number (Sheet 1, 2, 3 ...), shared
+      // across Messaging and Dialer. Older files get theirs now, oldest first.
+      const sheetNos = new Map<string, number>();
+      let maxNo = 0;
+      snap.docs.forEach((d) => {
+        const n = Number(d.data().sheetNo || 0);
+        if (n > 0) {
+          sheetNos.set(d.id, n);
+          maxNo = Math.max(maxNo, n);
+        }
+      });
+      snap.docs
+        .filter((d) => !sheetNos.has(d.id))
+        .sort((a, b) => getCreatedAtMs(a.data().createdAt) - getCreatedAtMs(b.data().createdAt))
+        .forEach((d) => {
+          maxNo += 1;
+          sheetNos.set(d.id, maxNo);
+          if (d.data().ownerUid === currentUid) {
+            void updateDoc(d.ref, { sheetNo: maxNo }).catch((e) =>
+              console.error("Could not save sheet number", e)
+            );
+          }
+        });
+      maxSheetRef.current = maxNo;
+
       const items: UploadItem[] = snap.docs
         .filter((d) => modeOf(d.data()) === workMode)
         .map((d) => {
@@ -763,6 +791,7 @@ export default function DashboardPage() {
             totalRows: Number(data.totalRows || 0),
             validPhoneRows: Number(data.validPhoneRows || 0),
             createdAtLabel: formatFirestoreDateNY(data.createdAt),
+            sheetNo: sheetNos.get(d.id),
             createdAtMs: getCreatedAtMs(data.createdAt),
           };
           return row;
@@ -1075,8 +1104,10 @@ export default function DashboardPage() {
             validPhoneRows,
             status: "imported",
             mode: workMode,
+            sheetNo: maxSheetRef.current + 1,
             createdAt: serverTimestamp(),
           });
+          maxSheetRef.current += 1;
 
           let imported = 0;
           let processed = 0;
@@ -2491,13 +2522,14 @@ export default function DashboardPage() {
                                       color: selected ? "#fff" : "#475569",
                                       borderRadius: 8,
                                       minWidth: 26,
+                                      whiteSpace: "nowrap",
                                       textAlign: "center",
                                       padding: "2px 6px",
                                       fontSize: 13,
                                       fontWeight: 800,
                                     }}
                                   >
-                                    {uploadIdx + 1}
+                                    Sheet {upload.sheetNo ?? uploadIdx + 1}
                                   </span>
                                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     {upload.fileName}
